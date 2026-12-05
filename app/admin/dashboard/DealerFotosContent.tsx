@@ -33,17 +33,31 @@ const VLOER = 0.72 * H; // lijn waar de banden de vloer raken
 const AUTO_HOOGTE = 0.27 * H; // elke studiofoto: auto even hoog in beeld
 const MAX_INVOER = 1600; // kleiner = sneller vrijstaand maken; uitvoer is toch 1080 breed
 
-/** Interieur/boekjes/details: niet vrijstaand maken, alleen bijsnijden naar hetzelfde 1080×1350-kader. */
-async function kaderFoto(bron: Blob): Promise<Blob> {
+/**
+ * Interieur/details: bijsnijden naar hetzelfde 1080×1350-kader (vult netjes).
+ * Boekjes/sleutels/papieren (`heel`): hele foto zichtbaar op een vervaagde vulling,
+ * anders vallen juist de randen (sleutels, tweede boekje) weg.
+ */
+async function kaderFoto(bron: Blob, heel = false): Promise<Blob> {
   const img = await createImageBitmap(bron);
-  const s = Math.max(W / img.width, H / img.height);
   const c = new OffscreenCanvas(W, H);
-  c.getContext("2d")!.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
+  const g = c.getContext("2d")!;
+  const vul = Math.max(W / img.width, H / img.height);
+  const vulTeken = () => g.drawImage(img, (W - img.width * vul) / 2, (H - img.height * vul) / 2, img.width * vul, img.height * vul);
+  if (!heel) {
+    vulTeken();
+  } else {
+    g.filter = "blur(28px) brightness(0.85)";
+    vulTeken();
+    g.filter = "none";
+    const pas = Math.min(W / img.width, H / img.height);
+    g.drawImage(img, (W - img.width * pas) / 2, (H - img.height * pas) / 2, img.width * pas, img.height * pas);
+  }
   return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
 }
 
-/** Laat Claude Haiku kiezen: buitenkant (studio) of iets anders (bijsnijden). */
-async function soortVan(bron: Blob): Promise<"studio" | "kader"> {
+/** Laat Claude Haiku kiezen: buitenkant (studio), interieur (bijsnijden) of overig (heel tonen). */
+async function soortVan(bron: Blob): Promise<"studio" | "interieur" | "overig"> {
   try {
     const bmp = await createImageBitmap(bron);
     const s = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
@@ -61,7 +75,7 @@ async function soortVan(bron: Blob): Promise<"studio" | "kader"> {
       body: JSON.stringify({ beeld }),
     });
     const { soort } = (await res.json()) as { soort?: string };
-    return soort && soort !== "exterieur" ? "kader" : "studio";
+    return soort === "interieur" || soort === "overig" ? soort : "studio";
   } catch {
     return "studio";
   }
@@ -79,26 +93,71 @@ async function verklein(bron: Blob): Promise<Blob> {
 /** Bouwt de studiofoto rond een vrijstaande auto (PNG met transparantie). */
 async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   const img = await createImageBitmap(vrijstaand);
-
-  // Strakke kader rond de auto zelf, zodat elke foto op dezelfde schaal staat.
-  const t = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+  const iw = img.width, ih = img.height;
+  const schoon = new OffscreenCanvas(iw, ih);
+  const t = schoon.getContext("2d")!;
   t.drawImage(img, 0, 0);
-  const px = t.getImageData(0, 0, img.width, img.height).data;
-  let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1;
-  for (let y = 0; y < img.height; y++)
-    for (let x = 0; x < img.width; x++)
-      if (px[(y * img.width + x) * 4 + 3] > 24) {
+  const data = t.getImageData(0, 0, iw, ih);
+  const px = data.data;
+
+  // 1) Losse snippers wegpoetsen (stukje gebouw/bord boven het dak): alleen samenhangende
+  //    vlakken van minstens 15% van het grootste vlak blijven staan.
+  const label = new Int32Array(iw * ih);
+  const groottes = [0];
+  const stapel: number[] = [];
+  for (let p = 0; p < iw * ih; p++) {
+    if (label[p] || px[p * 4 + 3] <= 24) continue;
+    const id = groottes.length;
+    let n = 0;
+    label[p] = id;
+    stapel.push(p);
+    while (stapel.length) {
+      const q = stapel.pop()!;
+      n++;
+      const qx = q % iw;
+      for (const r of [q - iw, q + iw, qx > 0 ? q - 1 : -1, qx < iw - 1 ? q + 1 : -1]) {
+        if (r >= 0 && r < iw * ih && !label[r] && px[r * 4 + 3] > 24) {
+          label[r] = id;
+          stapel.push(r);
+        }
+      }
+    }
+    groottes.push(n);
+  }
+  let grootste = 0;
+  for (const n of groottes) if (n > grootste) grootste = n; // geen spread: kan tienduizenden snippers zijn
+  if (!grootste) throw new Error("Geen auto gevonden op deze foto");
+  const rij = new Int32Array(ih);
+  for (let p = 0; p < iw * ih; p++) {
+    if (!label[p]) continue;
+    if (groottes[label[p]] < 0.15 * grootste) px[p * 4 + 3] = 0;
+    else rij[(p / iw) | 0]++;
+  }
+  t.putImageData(data, 0, 0);
+
+  // 2) Kader van de carrosserie: rijen met minder dan 30% van de breedste rij (antenne,
+  //    spiegeltje, ruis) tellen niet mee voor de hoogte — anders krimpt de auto per foto.
+  const breedste = Math.max(...rij);
+  let y0 = 0, y1 = ih - 1;
+  while (rij[y0] < 0.3 * breedste) y0++;
+  while (rij[y1] < 0.12 * breedste) y1--;
+  let x0 = iw, x1 = -1;
+  for (let y = y0; y <= y1; y++)
+    for (let x = 0; x < iw; x++)
+      if (px[(y * iw + x) * 4 + 3] > 24) {
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
       }
-  if (x1 < 0) throw new Error("Geen auto gevonden op deze foto");
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
   // Vaste autohoogte (≈ vaste cameraafstand): voor-, zij- en achteraanzicht staan zo even
   // groot op dezelfde vloerlijn. Alleen een heel lange zijkant wordt op de breedte begrensd.
   const s = Math.min((0.88 * W) / bw, AUTO_HOOGTE / bh);
   const w = bw * s, h = bh * s, x = (W - w) / 2, y = VLOER - h;
+  // Uitsnede tekenen vanaf net boven het dak: smalle uitsteeksels erboven (antenne, stuk bord
+  // of gebouw dat aan het dak vastplakt) vallen weg — die maken de studiofoto onrustig.
+  const top = Math.max(0, Math.round(y0 - 0.02 * bh));
+  const teken = (ctx: OffscreenCanvasRenderingContext2D) =>
+    ctx.drawImage(schoon, 0, top, iw, ih - top, x - x0 * s, y - (y0 - top) * s, iw * s, (ih - top) * s);
 
   const c = new OffscreenCanvas(W, H);
   const g = c.getContext("2d")!;
@@ -122,7 +181,7 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   const rc = r.getContext("2d")!;
   rc.translate(0, 2 * VLOER);
   rc.scale(1, -1);
-  rc.drawImage(img, x0, y0, bw, bh, x, y, w, h);
+  teken(rc);
   rc.setTransform(1, 0, 0, 1, 0, 0);
   rc.globalCompositeOperation = "destination-in";
   gr = rc.createLinearGradient(0, VLOER, 0, VLOER + h * 0.6);
@@ -141,7 +200,7 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   g.fill();
   g.filter = "none";
 
-  g.drawImage(img, x0, y0, bw, bh, x, y, w, h);
+  teken(g);
   return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
 }
 
@@ -305,14 +364,15 @@ export default function DealerFotosContent() {
           if (!r.ok) throw new Error("Foto kon niet geladen worden");
           return r.blob();
         });
-        const modus = volgende.forceer ?? (await soortVan(bron));
+        const soort = volgende.forceer ? null : await soortVan(bron);
+        const modus: Modus = volgende.forceer ?? (soort === "studio" ? "studio" : "kader");
         let uitvoer: Blob;
         if (modus === "studio") {
           const removeBg = await laadRemoveBg();
           const vrijstaand = await removeBg(await verklein(bron), { model: "isnet_fp16", output: { format: "image/png" } });
           uitvoer = await studioFoto(vrijstaand);
         } else {
-          uitvoer = await kaderFoto(bron);
+          uitvoer = await kaderFoto(bron, soort === "overig");
         }
         const studio = await bewaar(dezeMap, modus, volgende.sleutel, uitvoer);
         if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { studio, modus, forceer: undefined, status: "klaar" });
