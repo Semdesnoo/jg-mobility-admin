@@ -379,6 +379,13 @@ ${CONTACTBLOK}`
     });
   } catch (err) {
     const bericht = err instanceof Error ? err.message : String(err);
+    // Tegoed op: geen bug in de code maar een lege Anthropic-rekening — zeg dat in mensentaal.
+    if (/credit balance is too low/i.test(bericht)) {
+      return Response.json(
+        { error: "Het AI-tegoed (Anthropic) is op. Waardeer het op via console.anthropic.com → Plans & Billing en probeer het daarna opnieuw." },
+        { status: 200 }
+      );
+    }
     return Response.json({ error: bericht }, { status: 200 });
   }
 }

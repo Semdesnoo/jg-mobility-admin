@@ -120,7 +120,7 @@ export default function SocialContent() {
 
   const { taak, start } = useAiTaak<Resultaat>("social-tekst");
   const bezig = taak?.bezig ?? false;
-  const resultaat: Resultaat | null = taak?.fout ? { error: taak.fout } : taak?.resultaat ?? null;
+  const resultaat: Resultaat | null = (taak?.resultaat as Resultaat | undefined) ?? (taak?.fout ? { error: taak.fout } : null);
 
   useEffect(() => {
     fetch("/api/admin/autos")

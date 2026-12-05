@@ -73,9 +73,15 @@ export function AiTakenProvider({ children }: { children: ReactNode }) {
 
       fn((t) => zetStap(id, t))
         .then((resultaat) => {
+          // Routes melden fouten als { error } met status 200: dan is het "mislukt", niet "klaar".
+          const fout = (resultaat as { error?: unknown } | null)?.error;
           setTaken((v) => ({
             ...v,
-            [id]: { ...(v[id] ?? { id, label, gestartOp: Date.now() }), id, label, bezig: false, stap: "", resultaat, klaarOp: Date.now() },
+            [id]: {
+              ...(v[id] ?? { id, label, gestartOp: Date.now() }),
+              id, label, bezig: false, stap: "", resultaat, klaarOp: Date.now(),
+              ...(typeof fout === "string" && fout ? { fout } : {}),
+            },
           }));
         })
         .catch((e: unknown) => {
