@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Car,
   Handshake,
+  Aperture,
   Share2,
   FileText,
   RefreshCw,
@@ -63,6 +64,7 @@ import MerkAnalyseContent from "./MerkAnalyseContent";
 import BoekhoudingContent from "./BoekhoudingContent";
 import InkoopFacturenContent from "./InkoopFacturenContent";
 import SocialContent from "./SocialContent";
+import DealerFotosContent from "./DealerFotosContent";
 import VerkopersContent from "./VerkopersContent";
 import AanvragenContent from "./AanvragenContent";
 import TaxatieAanvragenContent from "./TaxatieAanvragenContent";
@@ -74,7 +76,7 @@ import GmailWidget from "./GmailWidget";
 import { useDialoog } from "./Dialoog";
 import { prijsTekst } from "@/lib/prijs";
 
-type Tab = "dashboard" | "voorraad" | "cosignatie" | "social" | "facturen" | "calculator" | "klanten" | "afspraken" | "inkoop" | "inruil" | "statistieken" | "merkanalyse" | "boekhouding" | "inkoopfacturen" | "inkoopverklaring" | "molibox" | "email" | "verkopers" | "aanvragen" | "taxatieaanvragen" | "contracten";
+type Tab = "dashboard" | "voorraad" | "cosignatie" | "social" | "dealerfotos" | "facturen" | "calculator" | "klanten" | "afspraken" | "inkoop" | "inruil" | "statistieken" | "merkanalyse" | "boekhouding" | "inkoopfacturen" | "inkoopverklaring" | "molibox" | "email" | "verkopers" | "aanvragen" | "taxatieaanvragen" | "contracten";
 
 type Auto = {
   id: number;
@@ -149,6 +151,7 @@ const NAV_GROUPS: { title: string; icon: React.ComponentType<IconProps>; items: 
     icon: Share2,
     items: [
       { id: "social", label: "Social Media", icon: Share2 },
+      { id: "dealerfotos", label: "Dealerfoto's", icon: Aperture },
     ],
   },
   {
@@ -694,6 +697,12 @@ export default function DashboardHub() {
         {tab === "inkoopverklaring" && <InkoopverklaringContent />}
         {tab === "molibox" && <MoliboxPage />}
         {tab === "social" && <SocialContent />}
+        {tab === "dealerfotos" && (
+          <div>
+            <PageHeader title="Dealerfoto's" subtitle="Autofoto's in een witte studio — altijd 1080×1350 (4:5)" />
+            <DealerFotosContent />
+          </div>
+        )}
         {tab === "email" && (
           <div>
             <PageHeader title="E-mail" subtitle="Postvak van info@jgmobility.nl" />
