@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Upload, Download, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X, FolderOpen, FolderPlus } from "lucide-react";
+import { Upload, Download, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X, FolderOpen, FolderPlus, RefreshCw } from "lucide-react";
 import { useDialoog } from "./Dialoog";
 import Dropdown from "./Dropdown";
 
@@ -30,7 +30,42 @@ function laadRemoveBg(): Promise<RemoveBg> {
 const W = 1080;
 const H = 1350;
 const VLOER = 0.72 * H; // lijn waar de banden de vloer raken
+const AUTO_HOOGTE = 0.27 * H; // elke studiofoto: auto even hoog in beeld
 const MAX_INVOER = 1600; // kleiner = sneller vrijstaand maken; uitvoer is toch 1080 breed
+
+/** Interieur/boekjes/details: niet vrijstaand maken, alleen bijsnijden naar hetzelfde 1080×1350-kader. */
+async function kaderFoto(bron: Blob): Promise<Blob> {
+  const img = await createImageBitmap(bron);
+  const s = Math.max(W / img.width, H / img.height);
+  const c = new OffscreenCanvas(W, H);
+  c.getContext("2d")!.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+}
+
+/** Laat Claude Haiku kiezen: buitenkant (studio) of iets anders (bijsnijden). */
+async function soortVan(bron: Blob): Promise<"studio" | "kader"> {
+  try {
+    const bmp = await createImageBitmap(bron);
+    const s = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+    const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s));
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await c.convertToBlob({ type: "image/jpeg", quality: 0.8 });
+    const beeld = await new Promise<string>((r) => {
+      const fr = new FileReader();
+      fr.onload = () => r(String(fr.result).split(",")[1]);
+      fr.readAsDataURL(b);
+    });
+    const res = await fetch("/api/admin/dealerfotos/soort", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ beeld }),
+    });
+    const { soort } = (await res.json()) as { soort?: string };
+    return soort && soort !== "exterieur" ? "kader" : "studio";
+  } catch {
+    return "studio";
+  }
+}
 
 /** Verkleint de invoer zodat het model en de randdetectie snel blijven. */
 async function verklein(bron: Blob): Promise<Blob> {
@@ -60,7 +95,9 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
       }
   if (x1 < 0) throw new Error("Geen auto gevonden op deze foto");
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  const s = Math.min((0.88 * W) / bw, (0.42 * H) / bh);
+  // Vaste autohoogte (≈ vaste cameraafstand): voor-, zij- en achteraanzicht staan zo even
+  // groot op dezelfde vloerlijn. Alleen een heel lange zijkant wordt op de breedte begrensd.
+  const s = Math.min((0.88 * W) / bw, AUTO_HOOGTE / bh);
   const w = bw * s, h = bh * s, x = (W - w) / 2, y = VLOER - h;
 
   const c = new OffscreenCanvas(W, H);
@@ -131,11 +168,14 @@ type Item = {
   sleutel: string; // "u<tijd>" = geüpload, "v<index>" = voorraadfoto op plek <index>
   naam: string;
   bron?: string; // origineel in Blob (of op de site)
-  studio?: string; // studiofoto in Blob
+  studio?: string; // uitvoer in Blob (studiofoto of bijgesneden foto)
+  modus?: Modus; // studio = vrijstaand in de studio, kader = alleen bijgesneden (interieur, boekjes)
+  forceer?: Modus; // handmatig gekozen, slaat de automatische herkenning over
   markering?: string; // "overslaan"-markering in Blob
   status: Status;
   fout?: string;
 };
+type Modus = "studio" | "kader";
 
 type Auto = { id: number; merk: string; model: string; kenteken?: string; verkocht: boolean; fotos: string[] };
 
@@ -145,7 +185,7 @@ const schoonKenteken = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const LAATSTE_MAP = "dealerfotos-map";
 
 /** Upload naar dealerfotos/<map>/<soort>/<sleutel>.<ext> via de bestaande client-upload-route. */
-async function bewaar(map: string, soort: "origineel" | "studio" | "overslaan", sleutel: string, bestand: Blob) {
+async function bewaar(map: string, soort: "origineel" | Modus | "overslaan", sleutel: string, bestand: Blob) {
   const { upload } = await import("@vercel/blob/client");
   const ext = soort === "overslaan" ? "png" : "jpg";
   const blob = await upload(`dealerfotos/${map}/${soort}/${sleutel}.${ext}`, bestand, {
@@ -220,23 +260,30 @@ export default function DealerFotosContent() {
   // Items opbouwen zodra bestanden én voorraad bekend zijn.
   useEffect(() => {
     if (!map || laden) return;
-    const per = { origineel: new Map<string, string>(), studio: new Map<string, string>(), overslaan: new Map<string, string>() };
+    const per = { origineel: new Map<string, string>(), studio: new Map<string, string>(), kader: new Map<string, string>(), overslaan: new Map<string, string>() };
     for (const b of bestanden) {
-      const m = b.pathname.match(/\/(origineel|studio|overslaan)\/([uv]\d+)/);
-      if (m) per[m[1] as "origineel" | "studio" | "overslaan"].set(m[2], b.url);
+      const m = b.pathname.match(/\/(origineel|studio|kader|overslaan)\/([uv]\d+)/);
+      if (m) per[m[1] as keyof typeof per].set(m[2], b.url);
     }
-    const status = (k: string): Status => (per.studio.has(k) ? "klaar" : per.overslaan.has(k) ? "overgeslagen" : "wacht");
+    const uit = (k: string): Partial<Item> => {
+      const modus: Modus | undefined = per.studio.has(k) ? "studio" : per.kader.has(k) ? "kader" : undefined;
+      return {
+        studio: modus && per[modus].get(k),
+        modus,
+        markering: per.overslaan.get(k),
+        status: modus ? "klaar" : per.overslaan.has(k) ? "overgeslagen" : "wacht",
+      };
+    };
     const voorraad: Item[] = (auto?.fotos ?? []).map((url, i) => ({
       sleutel: `v${i}`,
       naam: `${map}-${i + 1}`,
       bron: url,
-      studio: per.studio.get(`v${i}`),
-      markering: per.overslaan.get(`v${i}`),
-      status: status(`v${i}`),
+      status: "wacht",
+      ...uit(`v${i}`),
     }));
     const eigen: Item[] = [...per.origineel.entries()]
       .sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)))
-      .map(([k, url], n) => ({ sleutel: k, naam: `${map}-upload-${n + 1}`, bron: url, studio: per.studio.get(k), status: status(k) }));
+      .map(([k, url], n) => ({ sleutel: k, naam: `${map}-upload-${n + 1}`, bron: url, status: "wacht", ...uit(k) }));
     setItems([...voorraad, ...eigen]);
     // Alleen bij het openen van een map/voorraad; latere wijzigingen lopen via setItems.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,10 +305,17 @@ export default function DealerFotosContent() {
           if (!r.ok) throw new Error("Foto kon niet geladen worden");
           return r.blob();
         });
-        const removeBg = await laadRemoveBg();
-        const vrijstaand = await removeBg(await verklein(bron), { model: "isnet_fp16", output: { format: "image/png" } });
-        const studio = await bewaar(dezeMap, "studio", volgende.sleutel, await studioFoto(vrijstaand));
-        if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { studio, status: "klaar" });
+        const modus = volgende.forceer ?? (await soortVan(bron));
+        let uitvoer: Blob;
+        if (modus === "studio") {
+          const removeBg = await laadRemoveBg();
+          const vrijstaand = await removeBg(await verklein(bron), { model: "isnet_fp16", output: { format: "image/png" } });
+          uitvoer = await studioFoto(vrijstaand);
+        } else {
+          uitvoer = await kaderFoto(bron);
+        }
+        const studio = await bewaar(dezeMap, modus, volgende.sleutel, uitvoer);
+        if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { studio, modus, forceer: undefined, status: "klaar" });
       } catch (e) {
         if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { status: "fout", fout: e instanceof Error ? e.message : "Mislukt" });
       } finally {
@@ -312,6 +366,24 @@ export default function DealerFotosContent() {
     if (i.studio && !opSite) await verwijder([i.studio]);
     const markering = await bewaar(map, "overslaan", i.sleutel, await leegPng()).catch(() => undefined);
     werkBij(i.sleutel, { markering });
+  };
+
+  /** Opnieuw maken in een gekozen modus (studio ↔ bijsnijden, of fout opnieuw proberen). */
+  const maakOpnieuw = async (i: Item, modus: Modus) => {
+    const opSite = !!i.studio && auto?.fotos.includes(i.studio);
+    werkBij(i.sleutel, { status: "wacht", forceer: modus, studio: undefined, modus: undefined, fout: undefined });
+    if (i.studio && !opSite) await verwijder([i.studio]);
+  };
+
+  /** Alles in de map opnieuw met de huidige instellingen — oude studiofoto's gelijktrekken. */
+  const allesOpnieuw = async () => {
+    const ok = await vraag({
+      titel: "Alle foto's in deze map opnieuw maken?",
+      tekst: "Handig als oudere studiofoto's er net anders uitzien. Interieur/boekjes blijven bijgesneden, de rest gaat opnieuw de studio in.",
+      bevestig: "Opnieuw maken",
+    });
+    if (!ok) return;
+    for (const i of items) if (i.status === "klaar" || i.status === "fout") await maakOpnieuw(i, i.modus ?? "studio");
   };
 
   const tochBewerken = async (i: Item) => {
@@ -466,6 +538,15 @@ export default function DealerFotosContent() {
           <div className="flex-1" />
           <button
             type="button"
+            disabled={!klaar.length || nogBezig}
+            onClick={allesOpnieuw}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-semibold disabled:opacity-40"
+            style={{ ...knop, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
+          >
+            <RefreshCw size={14} /> Alles opnieuw
+          </button>
+          <button
+            type="button"
             disabled={!klaar.length}
             onClick={downloadAlles}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
@@ -490,7 +571,8 @@ export default function DealerFotosContent() {
       {map && (
         <p className="text-xs -mt-2 px-1" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
           Alles wordt direct in deze map bewaard — je kunt gerust weggaan, de rest gaat verder als je terugkomt.
-          {auto && " Klik ✕ op foto's die je níet in de studio wilt (bv. interieur); die blijven op de website zoals ze zijn."}
+          {" Buitenfoto's gaan automatisch de studio in; interieur, boekjes en details worden herkend en alleen bijgesneden naar hetzelfde formaat. Klopt de keuze niet, klik dan onder de foto op \"Toch in studio\" of \"Alleen bijsnijden\"."}
+          {auto && " Met ✕ houd je het origineel op de website."}
         </p>
       )}
       {vorige && (
@@ -554,11 +636,31 @@ export default function DealerFotosContent() {
                       VERKOCHT
                     </div>
                   )}
+                  {i.status === "klaar" && i.modus && (
+                    <span
+                      className="absolute top-2 left-2 px-2 py-0.5 text-[10px] font-semibold"
+                      style={{ borderRadius: 999, backgroundColor: i.modus === "studio" ? "#001337" : "#ffffff", color: i.modus === "studio" ? "#ffffff" : "#001337", border: "1px solid rgba(0,19,55,0.2)", fontFamily: "var(--font-inter)" }}
+                    >
+                      {i.modus === "studio" ? "Studio" : "Interieur/overig — bijgesneden"}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
-                  <p className="text-[12px] truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-                    {i.status === "overgeslagen" ? "Origineel (overgeslagen)" : i.naam}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="text-[12px] truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
+                      {i.status === "overgeslagen" ? "Origineel (overgeslagen)" : i.naam}
+                    </p>
+                    {(i.status === "klaar" || i.status === "fout") && (
+                      <button
+                        type="button"
+                        onClick={() => maakOpnieuw(i, i.status === "fout" ? i.modus ?? "studio" : i.modus === "studio" ? "kader" : "studio")}
+                        className="text-[11px] font-semibold underline"
+                        style={{ color: "rgba(0,19,55,0.6)" }}
+                      >
+                        {i.status === "fout" ? "Opnieuw proberen" : i.modus === "studio" ? "Alleen bijsnijden" : "Toch in studio"}
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     {i.status === "overgeslagen" ? (
                       <button type="button" onClick={() => tochBewerken(i)} className="text-[11px] font-semibold underline" style={{ color: "#001337" }}>
