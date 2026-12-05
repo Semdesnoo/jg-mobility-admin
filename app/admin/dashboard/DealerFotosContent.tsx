@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import { Upload, Download, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X, FolderOpen, FolderPlus } from "lucide-react";
 import { useDialoog } from "./Dialoog";
+import Dropdown from "./Dropdown";
 
 /**
  * Dealerfoto's: zet een gewone autofoto in een witte studio met glanzende vloer.
@@ -397,30 +398,22 @@ export default function DealerFotosContent() {
         style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)" }}
       >
         <FolderOpen size={16} style={{ color: "#001337" }} />
-        <select value={map ?? ""} onChange={(e) => openMap(e.target.value)} className="px-3 py-2.5 text-[13px] min-w-[220px]" style={veld}>
-          <option value="">Kies een map (kenteken)…</option>
-          {mappen.length > 0 && (
-            <optgroup label="Mappen">
-              {mappen.map((m) => {
+        {/* Afgeronde huisstijl-keuzelijst: een native <select> is open niet af te ronden. */}
+        <div className="w-full sm:w-[320px]">
+          <Dropdown
+            value={map ?? ""}
+            onChange={openMap}
+            placeholder="Kies een map (kenteken)…"
+            className="px-3 py-2.5 text-[13px]"
+            options={[
+              ...mappen.map((m) => {
                 const a = autos.find((x) => mapVan(x) === m);
-                return (
-                  <option key={m} value={m}>
-                    {m}{a ? ` — ${a.merk} ${a.model}` : ""}
-                  </option>
-                );
-              })}
-            </optgroup>
-          )}
-          {voorraadZonderMap.length > 0 && (
-            <optgroup label="Voorraad (nieuwe map)">
-              {voorraadZonderMap.map((a) => (
-                <option key={a.id} value={mapVan(a)}>
-                  {mapVan(a)} — {a.merk} {a.model}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+                return { value: m, label: a ? `${m} — ${a.merk} ${a.model}` : m };
+              }),
+              ...voorraadZonderMap.map((a) => ({ value: mapVan(a), label: `+ ${mapVan(a)} — ${a.merk} ${a.model} (nieuwe map)` })),
+            ]}
+          />
+        </div>
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
