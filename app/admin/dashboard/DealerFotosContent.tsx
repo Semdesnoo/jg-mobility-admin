@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Upload, Download, Trash2, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X } from "lucide-react";
+import { Upload, Download, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X, FolderOpen, FolderPlus } from "lucide-react";
 import { useDialoog } from "./Dialoog";
 
 /**
@@ -37,11 +37,11 @@ async function verklein(bron: Blob): Promise<Blob> {
   const s = Math.min(1, MAX_INVOER / Math.max(bmp.width, bmp.height));
   const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s));
   c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.convertToBlob({ type: "image/png" });
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
 }
 
 /** Bouwt de studiofoto rond een vrijstaande auto (PNG met transparantie). */
-async function studioFoto(vrijstaand: Blob, verkocht: boolean): Promise<Blob> {
+async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   const img = await createImageBitmap(vrijstaand);
 
   // Strakke kader rond de auto zelf, zodat elke foto op dezelfde schaal staat.
@@ -104,156 +104,258 @@ async function studioFoto(vrijstaand: Blob, verkocht: boolean): Promise<Blob> {
   g.filter = "none";
 
   g.drawImage(img, x0, y0, bw, bh, x, y, w, h);
-
-  if (verkocht) {
-    // Navy schuine band, zoals de bestaande VERKOCHT-posts.
-    g.save();
-    g.translate(W / 2, 0.17 * H);
-    g.rotate(-0.27);
-    g.fillStyle = "#001337";
-    g.fillRect(-W, -90, 2 * W, 180);
-    g.fillStyle = "#ffffff";
-    g.font = "700 140px Georgia, 'Times New Roman', serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("VERKOCHT", 0, 8);
-    g.restore();
-  }
   return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
 }
 
+/** Navy schuine VERKOCHT-band over een (opgeslagen) studiofoto — alleen bij downloaden. */
+async function metBand(foto: Blob): Promise<Blob> {
+  const img = await createImageBitmap(foto);
+  const c = new OffscreenCanvas(img.width, img.height);
+  const g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  g.translate(img.width / 2, 0.17 * img.height);
+  g.rotate(-0.27);
+  g.fillStyle = "#001337";
+  g.fillRect(-img.width, -90, 2 * img.width, 180);
+  g.fillStyle = "#ffffff";
+  g.font = "700 140px Georgia, 'Times New Roman', serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("VERKOCHT", 0, 8);
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+}
+
+type Status = "upload" | "wacht" | "bezig" | "klaar" | "fout" | "overgeslagen";
 type Item = {
-  id: number;
+  sleutel: string; // "u<tijd>" = geüpload, "v<index>" = voorraadfoto op plek <index>
   naam: string;
-  bron: Blob | string; // upload of voorraad-URL
-  index?: number; // plek in auto.fotos (alleen bij een voorraadauto)
-  vrijstaand?: Blob;
-  uitvoer?: string; // object-URL van de studiofoto
-  status: "wacht" | "bezig" | "klaar" | "fout";
+  bron?: string; // origineel in Blob (of op de site)
+  studio?: string; // studiofoto in Blob
+  markering?: string; // "overslaan"-markering in Blob
+  status: Status;
   fout?: string;
 };
 
 type Auto = { id: number; merk: string; model: string; kenteken?: string; verkocht: boolean; fotos: string[] };
 
-let volgnummer = 0;
+/** Mapnaam = kenteken zonder streepjes, hoofdletters. Zonder kenteken: AUTO-<id>. */
+const mapVan = (a: Auto) => (a.kenteken ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") || `AUTO-${a.id}`;
+const schoonKenteken = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const LAATSTE_MAP = "dealerfotos-map";
+
+/** Upload naar dealerfotos/<map>/<soort>/<sleutel>.<ext> via de bestaande client-upload-route. */
+async function bewaar(map: string, soort: "origineel" | "studio" | "overslaan", sleutel: string, bestand: Blob) {
+  const { upload } = await import("@vercel/blob/client");
+  const ext = soort === "overslaan" ? "png" : "jpg";
+  const blob = await upload(`dealerfotos/${map}/${soort}/${sleutel}.${ext}`, bestand, {
+    access: "public",
+    handleUploadUrl: "/api/admin/upload-photos",
+  });
+  return blob.url;
+}
+
+async function verwijder(urls: string[]) {
+  if (!urls.length) return;
+  await fetch("/api/admin/dealerfotos", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ urls }),
+  });
+}
+
+// 1×1 PNG als "overslaan"-markering (de upload-route accepteert alleen afbeeldingen).
+const leegPng = () =>
+  fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=").then((r) => r.blob());
 
 export default function DealerFotosContent() {
   const { vraag, melden } = useDialoog();
-  const [items, setItems] = useState<Item[]>([]);
-  const [verkocht, setVerkocht] = useState(false);
   const [autos, setAutos] = useState<Auto[]>([]);
-  const [gekozen, setGekozen] = useState<Auto | null>(null);
+  const [mappen, setMappen] = useState<string[]>([]);
+  const [map, setMap] = useState<string | null>(null);
+  const [nieuwKenteken, setNieuwKenteken] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [bestanden, setBestanden] = useState<{ url: string; pathname: string }[]>([]);
+  const [laden, setLaden] = useState(false);
+  const [verkocht, setVerkocht] = useState(false);
   const [vorige, setVorige] = useState<{ auto: Auto; fotos: string[] } | null>(null);
   const [opslaan, setOpslaan] = useState(false);
   const bezigRef = useRef(false);
-  const verkochtRef = useRef(verkocht);
-  verkochtRef.current = verkocht;
+  const mapRef = useRef(map);
+  mapRef.current = map;
+
+  // De auto die bij de open map hoort (alleen dan kan "Op website zetten").
+  const auto = map ? autos.find((a) => mapVan(a) === map) ?? null : null;
+
+  const laadMappen = () =>
+    fetch("/api/admin/dealerfotos")
+      .then((r) => (r.ok ? r.json() : { mappen: [] }))
+      .then((d: { mappen: string[] }) => setMappen(d.mappen ?? []))
+      .catch(() => {});
 
   useEffect(() => {
     fetch("/api/admin/autos")
       .then((r) => (r.ok ? r.json() : []))
       .then((d: Auto[]) => setAutos(d.filter((a) => a.fotos?.length)))
       .catch(() => {});
+    laadMappen();
+    // Terugkomen = verder waar je was.
+    const laatste = localStorage.getItem(LAATSTE_MAP);
+    if (laatste) setMap(laatste);
   }, []);
 
-  const werkBij = (id: number, p: Partial<Item>) =>
-    setItems((l) => l.map((i) => (i.id === id ? { ...i, ...p } : i)));
-
-  // Wachtrij: één foto tegelijk, anders loopt de browser vast.
+  // Map openen: wat al in Blob staat terughalen; alleen wat nog niet klaar is gaat in de wachtrij.
   useEffect(() => {
-    const volgende = items.find((i) => i.status === "wacht");
-    if (!volgende || bezigRef.current) return;
+    if (!map) return;
+    localStorage.setItem(LAATSTE_MAP, map);
+    setLaden(true);
+    setItems([]);
+    fetch(`/api/admin/dealerfotos?map=${encodeURIComponent(map)}`)
+      .then((r) => (r.ok ? r.json() : { bestanden: [] }))
+      .then((d: { bestanden: { url: string; pathname: string }[] }) => setBestanden(d.bestanden ?? []))
+      .catch(() => setBestanden([]))
+      .finally(() => setLaden(false));
+  }, [map]);
+
+  // Items opbouwen zodra bestanden én voorraad bekend zijn.
+  useEffect(() => {
+    if (!map || laden) return;
+    const per = { origineel: new Map<string, string>(), studio: new Map<string, string>(), overslaan: new Map<string, string>() };
+    for (const b of bestanden) {
+      const m = b.pathname.match(/\/(origineel|studio|overslaan)\/([uv]\d+)/);
+      if (m) per[m[1] as "origineel" | "studio" | "overslaan"].set(m[2], b.url);
+    }
+    const status = (k: string): Status => (per.studio.has(k) ? "klaar" : per.overslaan.has(k) ? "overgeslagen" : "wacht");
+    const voorraad: Item[] = (auto?.fotos ?? []).map((url, i) => ({
+      sleutel: `v${i}`,
+      naam: `${map}-${i + 1}`,
+      bron: url,
+      studio: per.studio.get(`v${i}`),
+      markering: per.overslaan.get(`v${i}`),
+      status: status(`v${i}`),
+    }));
+    const eigen: Item[] = [...per.origineel.entries()]
+      .sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)))
+      .map(([k, url], n) => ({ sleutel: k, naam: `${map}-upload-${n + 1}`, bron: url, studio: per.studio.get(k), status: status(k) }));
+    setItems([...voorraad, ...eigen]);
+    // Alleen bij het openen van een map/voorraad; latere wijzigingen lopen via setItems.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bestanden, laden, auto?.id]);
+
+  const werkBij = (sleutel: string, p: Partial<Item>) =>
+    setItems((l) => l.map((i) => (i.sleutel === sleutel ? { ...i, ...p } : i)));
+
+  // Wachtrij: één foto tegelijk; het resultaat gaat direct de map in, dus weggaan kost niets.
+  useEffect(() => {
+    const volgende = items.find((i) => i.status === "wacht" && i.bron);
+    if (!volgende || bezigRef.current || !map) return;
     bezigRef.current = true;
-    werkBij(volgende.id, { status: "bezig" });
+    const dezeMap = map;
+    werkBij(volgende.sleutel, { status: "bezig" });
     (async () => {
       try {
-        const bron =
-          typeof volgende.bron === "string"
-            ? await fetch(volgende.bron).then((r) => {
-                if (!r.ok) throw new Error("Foto kon niet geladen worden");
-                return r.blob();
-              })
-            : volgende.bron;
-        const removeBg = await laadRemoveBg();
-        const vrijstaand = await removeBg(await verklein(bron), {
-          model: "isnet_fp16",
-          output: { format: "image/png" },
+        const bron = await fetch(volgende.bron!).then((r) => {
+          if (!r.ok) throw new Error("Foto kon niet geladen worden");
+          return r.blob();
         });
-        const uit = await studioFoto(vrijstaand, verkochtRef.current);
-        werkBij(volgende.id, { vrijstaand, uitvoer: URL.createObjectURL(uit), status: "klaar" });
+        const removeBg = await laadRemoveBg();
+        const vrijstaand = await removeBg(await verklein(bron), { model: "isnet_fp16", output: { format: "image/png" } });
+        const studio = await bewaar(dezeMap, "studio", volgende.sleutel, await studioFoto(vrijstaand));
+        if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { studio, status: "klaar" });
       } catch (e) {
-        werkBij(volgende.id, { status: "fout", fout: e instanceof Error ? e.message : "Mislukt" });
+        if (mapRef.current === dezeMap) werkBij(volgende.sleutel, { status: "fout", fout: e instanceof Error ? e.message : "Mislukt" });
       } finally {
         bezigRef.current = false;
-        setItems((l) => [...l]); // volgende uit de wachtrij oppakken
+        setItems((l) => [...l]); // volgende oppakken
       }
     })();
-  }, [items]);
+  }, [items, map]);
 
-  // VERKOCHT aan/uit: opnieuw opbouwen uit de bewaarde uitsnede, zonder model.
-  useEffect(() => {
-    let weg = false;
-    (async () => {
-      for (const i of items) {
-        if (!i.vrijstaand || i.status !== "klaar") continue;
-        const uit = await studioFoto(i.vrijstaand, verkocht);
-        if (weg) return;
-        werkBij(i.id, { uitvoer: URL.createObjectURL(uit) });
-      }
-    })();
-    return () => {
-      weg = true;
-    };
-    // Alleen reageren op de schakelaar, niet op elke wachtrij-update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verkocht]);
-
-  const voegToe = (bronnen: { naam: string; bron: Blob | string; index?: number }[]) =>
-    setItems((l) => [...l, ...bronnen.map((b) => ({ ...b, id: ++volgnummer, status: "wacht" as const }))]);
-
-  const kiesAuto = (id: string) => {
-    const a = autos.find((x) => String(x.id) === id);
-    if (!a) return;
-    // Eén auto tegelijk: anders is niet duidelijk welke foto's bij welke advertentie horen.
-    setItems([]);
-    setGekozen(a);
-    const naam = `${a.merk}-${a.model}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    voegToe(a.fotos.map((url, n) => ({ naam: `${naam}-${n + 1}`, bron: url, index: n })));
+  const openMap = (m: string) => {
+    if (!m || m === map) return;
+    setVorige(null);
+    setMap(m);
+    setMappen((l) => (l.includes(m) ? l : [...l, m].sort()));
   };
 
-  const wis = () => {
-    setItems([]);
-    setGekozen(null);
+  const uploaden = async (files: File[]) => {
+    if (!map) return;
+    const dezeMap = map;
+    const nieuw = files.map((f, n) => ({ sleutel: `u${Date.now() + n}`, naam: f.name.replace(/\.[^.]+$/, ""), status: "upload" as const }));
+    setItems((l) => [...l, ...nieuw]);
+    // Eerst het origineel veiligstellen in de map — dan is niets kwijt als je wegklikt.
+    await Promise.all(
+      files.map(async (f, n) => {
+        const k = nieuw[n].sleutel;
+        try {
+          const bron = await bewaar(dezeMap, "origineel", k, await verklein(f));
+          if (mapRef.current === dezeMap) werkBij(k, { bron, status: "wacht" });
+        } catch (e) {
+          if (mapRef.current === dezeMap) werkBij(k, { status: "fout", fout: e instanceof Error ? e.message : "Upload mislukt" });
+        }
+      })
+    );
   };
 
-  const klaar = items.filter((i) => i.status === "klaar" && i.uitvoer);
-  const nogBezig = items.some((i) => i.status === "wacht" || i.status === "bezig");
+  /** ✕: eigen upload → echt verwijderen. Voorraadfoto → overslaan (origineel blijft op de site). */
+  const haalWeg = async (i: Item) => {
+    if (!map) return;
+    if (i.sleutel.startsWith("u")) {
+      if (!(await vraag({ titel: "Foto verwijderen?", tekst: "Origineel en studiofoto worden uit deze map verwijderd.", gevaar: true }))) return;
+      setItems((l) => l.filter((x) => x.sleutel !== i.sleutel));
+      await verwijder([i.bron, i.studio].filter(Boolean) as string[]);
+      return;
+    }
+    // Staat de studioversie al op de site? Dan niet weggooien, anders breekt de advertentie.
+    const opSite = !!i.studio && auto?.fotos.includes(i.studio);
+    werkBij(i.sleutel, { status: "overgeslagen", studio: opSite ? i.studio : undefined });
+    if (i.studio && !opSite) await verwijder([i.studio]);
+    const markering = await bewaar(map, "overslaan", i.sleutel, await leegPng()).catch(() => undefined);
+    werkBij(i.sleutel, { markering });
+  };
 
-  /** Studiofoto's naar Blob en de fotolijst van de auto vervangen. Weggehaalde foto's houden hun origineel. */
+  const tochBewerken = async (i: Item) => {
+    werkBij(i.sleutel, { status: "wacht", markering: undefined });
+    if (i.markering) await verwijder([i.markering]);
+  };
+
+  const klaar = items.filter((i) => i.status === "klaar" && i.studio);
+  const nogBezig = items.some((i) => i.status === "wacht" || i.status === "bezig" || i.status === "upload");
+
+  const studioBlob = async (i: Item) => {
+    const b = await fetch(i.studio!).then((r) => r.blob());
+    return verkocht ? metBand(b) : b;
+  };
+  const opslaanAls = (b: Blob, naam: string) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = naam;
+    a.click();
+  };
+  const downloadAlles = async () => {
+    const zip = new JSZip();
+    for (const i of klaar) zip.file(`${i.naam}-studio.jpg`, await studioBlob(i));
+    opslaanAls(await zip.generateAsync({ type: "blob" }), `dealerfotos-${map}.zip`);
+  };
+
+  /** Studiofoto's staan al in Blob: alleen de fotolijst van de auto omzetten. Overgeslagen = origineel. */
   const zetOpWebsite = async () => {
-    if (!gekozen || opslaan) return;
-    const omTeZetten = klaar.filter((i) => i.index != null);
+    if (!auto || opslaan) return;
+    const nieuw = auto.fotos.map((u, i) => {
+      const it = items.find((x) => x.sleutel === `v${i}`);
+      return it?.status === "klaar" && it.studio ? it.studio : u;
+    });
+    const aantal = nieuw.filter((u, i) => u !== auto.fotos[i]).length;
+    if (!aantal) return void melden({ titel: "Er staat al niets nieuws klaar voor de website" });
     const ok = await vraag({
-      titel: `${omTeZetten.length} studiofoto's op de website zetten?`,
-      tekst: `De foto's van de ${gekozen.merk} ${gekozen.model} worden vervangen. Foto's die je hebt weggehaald (bv. interieur) blijven het origineel. Je kunt dit direct daarna ongedaan maken.`,
+      titel: `${aantal} studiofoto's op de website zetten?`,
+      tekst: `De foto's van de ${auto.merk} ${auto.model} worden vervangen. Overgeslagen foto's (bv. interieur) blijven het origineel. Je kunt dit direct daarna ongedaan maken.`,
       bevestig: "Op website zetten",
     });
     if (!ok) return;
     setOpslaan(true);
     try {
-      const { upload } = await import("@vercel/blob/client");
-      const map = (gekozen.kenteken ?? "").replace(/-/g, "").toUpperCase() || `auto-${gekozen.id}`;
-      const nieuw = [...gekozen.fotos];
-      await Promise.all(
-        omTeZetten.map(async (i) => {
-          const bestand = await fetch(i.uitvoer!).then((r) => r.blob());
-          const pad = `autos/${map}/studio-${String(i.index! + 1).padStart(2, "0")}.jpg`;
-          const blob = await upload(pad, bestand, { access: "public", handleUploadUrl: "/api/admin/upload-photos" });
-          nieuw[i.index!] = blob.url;
-        })
-      );
-      await bewaarFotos(gekozen, nieuw);
-      setVorige({ auto: gekozen, fotos: gekozen.fotos });
+      await bewaarFotos(auto, nieuw);
+      setVorige({ auto, fotos: auto.fotos });
       await melden({ titel: "Staat op de website", tekst: "De website ververst binnen een minuut." });
     } catch (e) {
       await melden({ titel: "Niet gelukt", tekst: e instanceof Error ? e.message : "Onbekende fout" });
@@ -262,16 +364,14 @@ export default function DealerFotosContent() {
     }
   };
 
-  const bewaarFotos = async (auto: Auto, fotos: string[]) => {
-    const res = await fetch(`/api/admin/autos/${auto.id}`, {
+  const bewaarFotos = async (a: Auto, fotos: string[]) => {
+    const res = await fetch(`/api/admin/autos/${a.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fotos }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `Opslaan mislukt (${res.status})`);
-    const bijgewerkt = { ...auto, fotos };
-    setAutos((l) => l.map((a) => (a.id === auto.id ? bijgewerkt : a)));
-    setGekozen((g) => (g?.id === auto.id ? bijgewerkt : g));
+    setAutos((l) => l.map((x) => (x.id === a.id ? { ...a, fotos } : x)));
   };
 
   const ongedaan = async () => {
@@ -285,101 +385,119 @@ export default function DealerFotosContent() {
     }
   };
 
-  const downloadAlles = async () => {
-    const zip = new JSZip();
-    for (const i of klaar) zip.file(`${i.naam}-studio.jpg`, (await fetch(i.uitvoer!).then((r) => r.blob())) as Blob);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
-    a.download = "dealerfotos.zip";
-    a.click();
-  };
-
-  const knop = {
-    borderRadius: "var(--radius-control, 10px)",
-    fontFamily: "var(--font-inter)",
-  } as const;
+  const knop = { borderRadius: "var(--radius-control, 10px)", fontFamily: "var(--font-inter)" } as const;
+  const veld = { ...knop, border: "1px solid rgba(0,19,55,0.15)", backgroundColor: "#fafbfc", color: "#001337" } as const;
+  const voorraadZonderMap = autos.filter((a) => !mappen.includes(mapVan(a)));
 
   return (
     <div className="px-4 md:px-8 py-5 flex flex-col gap-5">
-      {/* Bediening */}
+      {/* Map kiezen of aanmaken */}
       <div
         className="flex flex-wrap items-center gap-3 p-4"
         style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)" }}
       >
-        <label
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold cursor-pointer"
-          style={{ ...knop, backgroundColor: "#001337", color: "#ffffff" }}
-        >
-          <Upload size={14} /> Foto&apos;s uploaden
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              voegToe(files.map((f) => ({ naam: f.name.replace(/\.[^.]+$/, ""), bron: f })));
-              e.target.value = "";
-            }}
-          />
-        </label>
-
-        <select
-          value=""
-          onChange={(e) => kiesAuto(e.target.value)}
-          className="px-3 py-2.5 text-[13px]"
-          style={{ ...knop, border: "1px solid rgba(0,19,55,0.15)", backgroundColor: "#fafbfc", color: "#001337" }}
-        >
-          <option value="">Of kies een auto uit de voorraad…</option>
-          {autos.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.merk} {a.model} — {a.fotos.length} foto&apos;s{a.verkocht ? " (verkocht)" : ""}
-            </option>
-          ))}
+        <FolderOpen size={16} style={{ color: "#001337" }} />
+        <select value={map ?? ""} onChange={(e) => openMap(e.target.value)} className="px-3 py-2.5 text-[13px] min-w-[220px]" style={veld}>
+          <option value="">Kies een map (kenteken)…</option>
+          {mappen.length > 0 && (
+            <optgroup label="Mappen">
+              {mappen.map((m) => {
+                const a = autos.find((x) => mapVan(x) === m);
+                return (
+                  <option key={m} value={m}>
+                    {m}{a ? ` — ${a.merk} ${a.model}` : ""}
+                  </option>
+                );
+              })}
+            </optgroup>
+          )}
+          {voorraadZonderMap.length > 0 && (
+            <optgroup label="Voorraad (nieuwe map)">
+              {voorraadZonderMap.map((a) => (
+                <option key={a.id} value={mapVan(a)}>
+                  {mapVan(a)} — {a.merk} {a.model}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
-
-        <label className="inline-flex items-center gap-2 text-[13px] font-semibold cursor-pointer" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-          <input type="checkbox" checked={verkocht} onChange={(e) => setVerkocht(e.target.checked)} />
-          VERKOCHT-band
-        </label>
-
-        <div className="flex-1" />
-
-        {items.length > 0 && (
-          <button
-            type="button"
-            onClick={wis}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-semibold"
-            style={{ ...knop, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
-          >
-            <Trash2 size={14} /> Wissen
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!klaar.length || nogBezig}
-          onClick={downloadAlles}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
-          style={{ ...knop, backgroundColor: "#001337", color: "#ffffff" }}
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const k = schoonKenteken(nieuwKenteken);
+            if (k.length < 4) return void melden({ titel: "Vul een geldig kenteken in" });
+            openMap(k);
+            setNieuwKenteken("");
+          }}
         >
-          <Download size={14} /> Alles downloaden ({klaar.length})
-        </button>
-        {gekozen && (
-          <button
-            type="button"
-            disabled={!klaar.length || nogBezig || opslaan}
-            onClick={zetOpWebsite}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
-            style={{ ...knop, backgroundColor: "#15803d", color: "#ffffff" }}
-          >
-            {opslaan ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />} Op website zetten
+          <input
+            value={nieuwKenteken}
+            onChange={(e) => setNieuwKenteken(e.target.value)}
+            placeholder="Nieuw kenteken, bv. AB-123-C"
+            className="px-3 py-2.5 text-[13px] w-[210px] uppercase"
+            style={veld}
+          />
+          <button type="submit" className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-semibold" style={{ ...knop, border: "1px solid #001337", color: "#001337" }}>
+            <FolderPlus size={14} /> Nieuwe map
           </button>
-        )}
+        </form>
       </div>
 
-      {gekozen && items.length > 0 && (
+      {map && (
+        <div
+          className="flex flex-wrap items-center gap-3 p-4"
+          style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)" }}
+        >
+          <p className="text-[15px] font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
+            {map}
+            {auto && <span className="font-normal" style={{ color: "rgba(0,19,55,0.55)" }}> · {auto.merk} {auto.model}</span>}
+          </p>
+          <label className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold cursor-pointer" style={{ ...knop, backgroundColor: "#001337", color: "#ffffff" }}>
+            <Upload size={14} /> Foto&apos;s uploaden
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                uploaden(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <label className="inline-flex items-center gap-2 text-[13px] font-semibold cursor-pointer" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
+            <input type="checkbox" checked={verkocht} onChange={(e) => setVerkocht(e.target.checked)} />
+            VERKOCHT-band bij downloaden
+          </label>
+          <div className="flex-1" />
+          <button
+            type="button"
+            disabled={!klaar.length}
+            onClick={downloadAlles}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
+            style={{ ...knop, backgroundColor: "#001337", color: "#ffffff" }}
+          >
+            <Download size={14} /> Alles downloaden ({klaar.length})
+          </button>
+          {auto && (
+            <button
+              type="button"
+              disabled={!klaar.length || nogBezig || opslaan}
+              onClick={zetOpWebsite}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
+              style={{ ...knop, backgroundColor: "#15803d", color: "#ffffff" }}
+            >
+              {opslaan ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />} Op website zetten
+            </button>
+          )}
+        </div>
+      )}
+
+      {map && (
         <p className="text-xs -mt-2 px-1" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
-          {gekozen.merk} {gekozen.model}: haal met het kruisje de foto&apos;s weg die je níet in de studio wilt (bv. interieur) — die blijven op de website zoals ze zijn.
+          Alles wordt direct in deze map bewaard — je kunt gerust weggaan, de rest gaat verder als je terugkomt.
+          {auto && " Klik ✕ op foto's die je níet in de studio wilt (bv. interieur); die blijven op de website zoals ze zijn."}
         </p>
       )}
       {vorige && (
@@ -394,68 +512,95 @@ export default function DealerFotosContent() {
         </div>
       )}
 
-      {items.length === 0 ? (
+      {!map || (!laden && items.length === 0) ? (
         <div
           className="flex flex-col items-center justify-center gap-2 py-16 text-center"
           style={{ border: "1.5px dashed rgba(0,19,55,0.15)", borderRadius: "var(--radius-card, 14px)", color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}
         >
           <ImagePlus size={28} />
-          <p className="text-sm font-semibold" style={{ color: "#001337" }}>Upload foto&apos;s of kies een auto</p>
+          <p className="text-sm font-semibold" style={{ color: "#001337" }}>
+            {map ? "Deze map is nog leeg — upload foto's" : "Kies een map of maak een nieuwe aan met het kenteken"}
+          </p>
           <p className="text-xs max-w-sm">
             Elke foto wordt vrijstaand gemaakt en in een witte studio gezet — altijd 1080×1350 (4:5), auto op dezelfde plek.
             De eerste keer laadt het model even (±40 MB).
           </p>
         </div>
+      ) : laden ? (
+        <div className="flex items-center gap-2 py-10 justify-center text-sm" style={{ color: "rgba(0,19,55,0.5)" }}>
+          <Loader2 size={16} className="animate-spin" /> Map openen…
+        </div>
       ) : (
         <div className="grid gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-          {items.map((i) => (
-            <div
-              key={i.id}
-              style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}
-            >
-              <div className="relative flex items-center justify-center" style={{ aspectRatio: "4 / 5", backgroundColor: "#f1f2f4" }}>
-                {i.uitvoer ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.uitvoer} alt={i.naam} className="w-full h-full object-cover" />
-                ) : i.status === "fout" ? (
-                  <div className="flex flex-col items-center gap-1 px-3 text-center text-xs" style={{ color: "#b91c1c" }}>
-                    <AlertTriangle size={18} /> {i.fout}
+          {items.map((i) => {
+            const toon = i.studio ?? (i.status === "overgeslagen" ? i.bron : undefined);
+            return (
+              <div
+                key={i.sleutel}
+                style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden", opacity: i.status === "overgeslagen" ? 0.55 : 1 }}
+              >
+                <div className="relative flex items-center justify-center overflow-hidden" style={{ aspectRatio: "4 / 5", backgroundColor: "#f1f2f4" }}>
+                  {toon ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={toon} alt={i.naam} className="w-full h-full object-cover" />
+                  ) : i.status === "fout" ? (
+                    <div className="flex flex-col items-center gap-1 px-3 text-center text-xs" style={{ color: "#b91c1c" }}>
+                      <AlertTriangle size={18} /> {i.fout}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 text-xs" style={{ color: "rgba(0,19,55,0.5)" }}>
+                      <Loader2 size={18} className={i.status === "wacht" ? "" : "animate-spin"} />
+                      {i.status === "upload" ? "Uploaden…" : i.status === "bezig" ? "Bezig…" : "In de wachtrij"}
+                    </div>
+                  )}
+                  {verkocht && i.studio && (
+                    <div
+                      className="absolute left-[-20%] right-[-20%] text-center font-bold text-white pointer-events-none"
+                      style={{ top: "11%", transform: "rotate(-15deg)", backgroundColor: "#001337", fontFamily: "Georgia, serif", fontSize: "clamp(14px, 3vw, 26px)", padding: "4px 0" }}
+                    >
+                      VERKOCHT
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <p className="text-[12px] truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
+                    {i.status === "overgeslagen" ? "Origineel (overgeslagen)" : i.naam}
+                  </p>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    {i.status === "overgeslagen" ? (
+                      <button type="button" onClick={() => tochBewerken(i)} className="text-[11px] font-semibold underline" style={{ color: "#001337" }}>
+                        Toch bewerken
+                      </button>
+                    ) : (
+                      <>
+                        {i.studio && (
+                          <button
+                            type="button"
+                            onClick={async () => opslaanAls(await studioBlob(i), `${i.naam}-studio.jpg`)}
+                            aria-label="Download"
+                            className="inline-flex items-center justify-center"
+                            style={{ width: 32, height: 32, backgroundColor: "#001337", color: "#ffffff" }}
+                          >
+                            <Download size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => haalWeg(i)}
+                          aria-label={i.sleutel.startsWith("u") ? "Verwijderen" : "Overslaan (origineel houden)"}
+                          title={i.sleutel.startsWith("u") ? "Verwijderen" : "Overslaan — origineel houden"}
+                          className="inline-flex items-center justify-center"
+                          style={{ width: 32, height: 32, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </>
+                    )}
                   </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-1 text-xs" style={{ color: "rgba(0,19,55,0.5)" }}>
-                    <Loader2 size={18} className={i.status === "bezig" ? "animate-spin" : ""} />
-                    {i.status === "bezig" ? "Bezig…" : "In de wachtrij"}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <p className="text-[12px] truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{i.naam}</p>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                {i.uitvoer && (
-                  <a
-                    href={i.uitvoer}
-                    download={`${i.naam}-studio.jpg`}
-                    aria-label="Download"
-                    className="inline-flex items-center justify-center flex-shrink-0"
-                    style={{ width: 32, height: 32, borderRadius: "var(--radius-control, 10px)", backgroundColor: "#001337", color: "#ffffff" }}
-                  >
-                    <Download size={14} />
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setItems((l) => l.filter((x) => x.id !== i.id))}
-                  aria-label="Weghalen (origineel houden)"
-                  title="Weghalen — origineel houden"
-                  className="inline-flex items-center justify-center"
-                  style={{ width: 32, height: 32, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
-                >
-                  <X size={14} />
-                </button>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
