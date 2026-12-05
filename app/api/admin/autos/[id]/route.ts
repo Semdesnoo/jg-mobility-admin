@@ -16,6 +16,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     auto.prijs = body.prijs;
   }
 
+  // Nieuwe fotovolgorde (Dealerfoto's → "Op website zetten"). Alleen https-URL's uit onze
+  // eigen Blob-opslag, zodat er nooit een willekeurige externe link op de site belandt.
+  if (Array.isArray(body.fotos)) {
+    const ok = body.fotos.length > 0 && body.fotos.every(
+      (u: unknown) => typeof u === "string" && /^https:\/\/([a-z0-9-]+\.public\.blob\.vercel-storage\.com|prod\.pictures\.autoscout24\.net)\//.test(u)
+    );
+    if (!ok) return Response.json({ error: "Ongeldige fotolijst" }, { status: 400 });
+    auto.fotos = body.fotos;
+  }
+
   // Zichtbaarheid staat los van de status: verbergen mag bij elke status, en zichtbaar
   // maken zet niets anders terug. Alleen een echte boolean telt — anders zou een PATCH
   // die alleen over de prijs gaat de auto ongemerkt op zichtbaar zetten.

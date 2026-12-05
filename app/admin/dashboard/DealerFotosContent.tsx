@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Upload, Download, Trash2, Loader2, AlertTriangle, ImagePlus } from "lucide-react";
+import { Upload, Download, Trash2, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X } from "lucide-react";
+import { useDialoog } from "./Dialoog";
 
 /**
  * Dealerfoto's: zet een gewone autofoto in een witte studio met glanzende vloer.
@@ -125,20 +126,25 @@ type Item = {
   id: number;
   naam: string;
   bron: Blob | string; // upload of voorraad-URL
+  index?: number; // plek in auto.fotos (alleen bij een voorraadauto)
   vrijstaand?: Blob;
   uitvoer?: string; // object-URL van de studiofoto
   status: "wacht" | "bezig" | "klaar" | "fout";
   fout?: string;
 };
 
-type Auto = { id: number; merk: string; model: string; verkocht: boolean; fotos: string[] };
+type Auto = { id: number; merk: string; model: string; kenteken?: string; verkocht: boolean; fotos: string[] };
 
 let volgnummer = 0;
 
 export default function DealerFotosContent() {
+  const { vraag, melden } = useDialoog();
   const [items, setItems] = useState<Item[]>([]);
   const [verkocht, setVerkocht] = useState(false);
   const [autos, setAutos] = useState<Auto[]>([]);
+  const [gekozen, setGekozen] = useState<Auto | null>(null);
+  const [vorige, setVorige] = useState<{ auto: Auto; fotos: string[] } | null>(null);
+  const [opslaan, setOpslaan] = useState(false);
   const bezigRef = useRef(false);
   const verkochtRef = useRef(verkocht);
   verkochtRef.current = verkocht;
@@ -202,18 +208,82 @@ export default function DealerFotosContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verkocht]);
 
-  const voegToe = (bronnen: { naam: string; bron: Blob | string }[]) =>
+  const voegToe = (bronnen: { naam: string; bron: Blob | string; index?: number }[]) =>
     setItems((l) => [...l, ...bronnen.map((b) => ({ ...b, id: ++volgnummer, status: "wacht" as const }))]);
 
   const kiesAuto = (id: string) => {
     const a = autos.find((x) => String(x.id) === id);
     if (!a) return;
+    // Eén auto tegelijk: anders is niet duidelijk welke foto's bij welke advertentie horen.
+    setItems([]);
+    setGekozen(a);
     const naam = `${a.merk}-${a.model}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    voegToe(a.fotos.map((url, n) => ({ naam: `${naam}-${n + 1}`, bron: url })));
+    voegToe(a.fotos.map((url, n) => ({ naam: `${naam}-${n + 1}`, bron: url, index: n })));
+  };
+
+  const wis = () => {
+    setItems([]);
+    setGekozen(null);
   };
 
   const klaar = items.filter((i) => i.status === "klaar" && i.uitvoer);
   const nogBezig = items.some((i) => i.status === "wacht" || i.status === "bezig");
+
+  /** Studiofoto's naar Blob en de fotolijst van de auto vervangen. Weggehaalde foto's houden hun origineel. */
+  const zetOpWebsite = async () => {
+    if (!gekozen || opslaan) return;
+    const omTeZetten = klaar.filter((i) => i.index != null);
+    const ok = await vraag({
+      titel: `${omTeZetten.length} studiofoto's op de website zetten?`,
+      tekst: `De foto's van de ${gekozen.merk} ${gekozen.model} worden vervangen. Foto's die je hebt weggehaald (bv. interieur) blijven het origineel. Je kunt dit direct daarna ongedaan maken.`,
+      bevestig: "Op website zetten",
+    });
+    if (!ok) return;
+    setOpslaan(true);
+    try {
+      const { upload } = await import("@vercel/blob/client");
+      const map = (gekozen.kenteken ?? "").replace(/-/g, "").toUpperCase() || `auto-${gekozen.id}`;
+      const nieuw = [...gekozen.fotos];
+      await Promise.all(
+        omTeZetten.map(async (i) => {
+          const bestand = await fetch(i.uitvoer!).then((r) => r.blob());
+          const pad = `autos/${map}/studio-${String(i.index! + 1).padStart(2, "0")}.jpg`;
+          const blob = await upload(pad, bestand, { access: "public", handleUploadUrl: "/api/admin/upload-photos" });
+          nieuw[i.index!] = blob.url;
+        })
+      );
+      await bewaarFotos(gekozen, nieuw);
+      setVorige({ auto: gekozen, fotos: gekozen.fotos });
+      await melden({ titel: "Staat op de website", tekst: "De website ververst binnen een minuut." });
+    } catch (e) {
+      await melden({ titel: "Niet gelukt", tekst: e instanceof Error ? e.message : "Onbekende fout" });
+    } finally {
+      setOpslaan(false);
+    }
+  };
+
+  const bewaarFotos = async (auto: Auto, fotos: string[]) => {
+    const res = await fetch(`/api/admin/autos/${auto.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fotos }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `Opslaan mislukt (${res.status})`);
+    const bijgewerkt = { ...auto, fotos };
+    setAutos((l) => l.map((a) => (a.id === auto.id ? bijgewerkt : a)));
+    setGekozen((g) => (g?.id === auto.id ? bijgewerkt : g));
+  };
+
+  const ongedaan = async () => {
+    if (!vorige) return;
+    try {
+      await bewaarFotos(vorige.auto, vorige.fotos);
+      setVorige(null);
+      await melden({ titel: "Originele foto's staan weer op de website" });
+    } catch (e) {
+      await melden({ titel: "Niet gelukt", tekst: e instanceof Error ? e.message : "Onbekende fout" });
+    }
+  };
 
   const downloadAlles = async () => {
     const zip = new JSZip();
@@ -278,7 +348,7 @@ export default function DealerFotosContent() {
         {items.length > 0 && (
           <button
             type="button"
-            onClick={() => setItems([])}
+            onClick={wis}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-semibold"
             style={{ ...knop, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
           >
@@ -294,7 +364,35 @@ export default function DealerFotosContent() {
         >
           <Download size={14} /> Alles downloaden ({klaar.length})
         </button>
+        {gekozen && (
+          <button
+            type="button"
+            disabled={!klaar.length || nogBezig || opslaan}
+            onClick={zetOpWebsite}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-40"
+            style={{ ...knop, backgroundColor: "#15803d", color: "#ffffff" }}
+          >
+            {opslaan ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />} Op website zetten
+          </button>
+        )}
       </div>
+
+      {gekozen && items.length > 0 && (
+        <p className="text-xs -mt-2 px-1" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+          {gekozen.merk} {gekozen.model}: haal met het kruisje de foto&apos;s weg die je níet in de studio wilt (bv. interieur) — die blijven op de website zoals ze zijn.
+        </p>
+      )}
+      {vorige && (
+        <div
+          className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px]"
+          style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "var(--radius-control, 10px)", color: "#15803d", fontFamily: "var(--font-inter)" }}
+        >
+          Studiofoto&apos;s van de {vorige.auto.merk} {vorige.auto.model} staan op de website.
+          <button type="button" onClick={ongedaan} className="inline-flex items-center gap-1.5 font-semibold underline">
+            <Undo2 size={13} /> Ongedaan maken
+          </button>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div
@@ -332,6 +430,7 @@ export default function DealerFotosContent() {
               </div>
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <p className="text-[12px] truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{i.naam}</p>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                 {i.uitvoer && (
                   <a
                     href={i.uitvoer}
@@ -343,6 +442,17 @@ export default function DealerFotosContent() {
                     <Download size={14} />
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setItems((l) => l.filter((x) => x.id !== i.id))}
+                  aria-label="Weghalen (origineel houden)"
+                  title="Weghalen — origineel houden"
+                  className="inline-flex items-center justify-center"
+                  style={{ width: 32, height: 32, border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
+                >
+                  <X size={14} />
+                </button>
+                </div>
               </div>
             </div>
           ))}
