@@ -699,7 +699,7 @@ export default function DashboardHub() {
         {tab === "social" && <SocialContent />}
         {tab === "dealerfotos" && (
           <div>
-            <PageHeader title="Dealerfoto's" subtitle="Autofoto's in een witte studio — altijd 1080×1350 (4:5)" />
+            <PageHeader title="Dealerfoto's" subtitle="Autofoto's in een showroom — altijd 1600×1200 (4:3), auto ongewijzigd" />
             <DealerFotosContent />
           </div>
         )}

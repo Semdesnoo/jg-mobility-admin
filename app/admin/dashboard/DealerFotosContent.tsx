@@ -10,7 +10,7 @@ import Dropdown from "./Dropdown";
  * Dealerfoto's: zet een gewone autofoto in een witte studio met glanzende vloer.
  * Alles gebeurt in de browser — achtergrond weghalen (@imgly, model via hun CDN,
  * dus geen API-sleutel of kosten) en opnieuw opbouwen op een canvas. Elke uitvoer
- * is exact 1080×1350 (4:5, Instagram-staand) met de auto steeds op dezelfde plek
+ * is exact 1600×1200 (4:3, zoals de site) met de auto steeds op dezelfde plek
  * en schaal, zodat een hele reeks foto's er identiek uitziet.
  */
 
@@ -27,14 +27,12 @@ function laadRemoveBg(): Promise<RemoveBg> {
   return _removeBg;
 }
 
-const W = 1080;
-const H = 1350;
-const VLOER = 0.72 * H; // lijn waar de banden de vloer raken
-const AUTO_HOOGTE = 0.27 * H; // elke studiofoto: auto even hoog in beeld
-const MAX_INVOER = 1600; // kleiner = sneller vrijstaand maken; uitvoer is toch 1080 breed
+const W = 1600;
+const H = 1200;
+const MAX_INVOER = 1600; // kleiner = sneller vrijstaand maken; uitvoer is toch 1600 breed
 
 /**
- * Interieur/details: bijsnijden naar hetzelfde 1080×1350-kader (vult netjes).
+ * Interieur/details: bijsnijden naar hetzelfde 1600×1200-kader (vult netjes).
  * Boekjes/sleutels/papieren (`heel`): hele foto zichtbaar op een vervaagde vulling,
  * anders vallen juist de randen (sleutels, tweede boekje) weg.
  */
@@ -100,13 +98,17 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   const data = t.getImageData(0, 0, iw, ih);
   const px = data.data;
 
-  // 1) Losse snippers wegpoetsen (stukje gebouw/bord boven het dak): alleen samenhangende
-  //    vlakken van minstens 15% van het grootste vlak blijven staan.
+  // 1) Losse snippers wegpoetsen (stukje gebouw/bord dat los van de auto is meegekomen).
+  //    Samenhang bepalen op de stevige pixels (alpha > 160): een doorschijnend randje
+  //    plakt dan geen stuk achtergrond meer aan het dak vast. Alleen vlakken van minstens
+  //    15% van het grootste vlak blijven; zachte randpixels blijven als ze ≤ 3px van zo'n
+  //    vlak liggen. De auto zelf wordt niet aangeraakt.
+  const STEVIG = 160;
   const label = new Int32Array(iw * ih);
   const groottes = [0];
   const stapel: number[] = [];
   for (let p = 0; p < iw * ih; p++) {
-    if (label[p] || px[p * 4 + 3] <= 24) continue;
+    if (label[p] || px[p * 4 + 3] <= STEVIG) continue;
     const id = groottes.length;
     let n = 0;
     label[p] = id;
@@ -116,7 +118,7 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
       n++;
       const qx = q % iw;
       for (const r of [q - iw, q + iw, qx > 0 ? q - 1 : -1, qx < iw - 1 ? q + 1 : -1]) {
-        if (r >= 0 && r < iw * ih && !label[r] && px[r * 4 + 3] > 24) {
+        if (r >= 0 && r < iw * ih && !label[r] && px[r * 4 + 3] > STEVIG) {
           label[r] = id;
           stapel.push(r);
         }
@@ -127,11 +129,22 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   let grootste = 0;
   for (const n of groottes) if (n > grootste) grootste = n; // geen spread: kan tienduizenden snippers zijn
   if (!grootste) throw new Error("Geen auto gevonden op deze foto");
+  // Masker van de behouden vlakken, 3px opgerekt (eerst horizontaal, dan verticaal).
+  const R = 3;
+  const houd = new Uint8Array(iw * ih);
+  for (let p = 0; p < iw * ih; p++) if (label[p] && groottes[label[p]] >= 0.15 * grootste) houd[p] = 1;
+  const tmp = new Uint8Array(iw * ih);
+  for (let yy = 0; yy < ih; yy++)
+    for (let xx = 0; xx < iw; xx++)
+      if (houd[yy * iw + xx]) for (let d = -R; d <= R; d++) if (xx + d >= 0 && xx + d < iw) tmp[yy * iw + xx + d] = 1;
+  houd.fill(0);
+  for (let yy = 0; yy < ih; yy++)
+    for (let xx = 0; xx < iw; xx++)
+      if (tmp[yy * iw + xx]) for (let d = -R; d <= R; d++) if (yy + d >= 0 && yy + d < ih) houd[(yy + d) * iw + xx] = 1;
   const rij = new Int32Array(ih);
   for (let p = 0; p < iw * ih; p++) {
-    if (!label[p]) continue;
-    if (groottes[label[p]] < 0.15 * grootste) px[p * 4 + 3] = 0;
-    else rij[(p / iw) | 0]++;
+    if (!houd[p]) px[p * 4 + 3] = 0;
+    else if (px[p * 4 + 3] > 24) rij[(p / iw) | 0]++;
   }
   t.putImageData(data, 0, 0);
 
@@ -149,59 +162,198 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
         if (x > x1) x1 = x;
       }
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  // Vaste autohoogte (≈ vaste cameraafstand): voor-, zij- en achteraanzicht staan zo even
-  // groot op dezelfde vloerlijn. Alleen een heel lange zijkant wordt op de breedte begrensd.
-  const s = Math.min((0.88 * W) / bw, AUTO_HOOGTE / bh);
-  const w = bw * s, h = bh * s, x = (W - w) / 2, y = VLOER - h;
-  // Uitsnede tekenen vanaf net boven het dak: smalle uitsteeksels erboven (antenne, stuk bord
-  // of gebouw dat aan het dak vastplakt) vallen weg — die maken de studiofoto onrustig.
-  const top = Math.max(0, Math.round(y0 - 0.02 * bh));
-  const teken = (ctx: OffscreenCanvasRenderingContext2D) =>
-    ctx.drawImage(schoon, 0, top, iw, ih - top, x - x0 * s, y - (y0 - top) * s, iw * s, (ih - top) * s);
+  // Plaatsing zoals een echte showroomfoto: auto groot in beeld met lucht eromheen, dak rond
+  // 22% van de hoogte; de banden nooit hoger dan 74% (anders "zweeft" hij boven de horizon).
+  const s = Math.min((0.86 * W) / bw, (0.62 * H) / bh);
+  const w = bw * s, h = bh * s;
+  const onder = Math.min(0.88 * H, Math.max(0.74 * H, 0.22 * H + h));
+  const x = (W - w) / 2, y = onder - h;
+
+  // De auto zelf: ongewijzigde pixels, alleen geschaald. Niets aan kleur/vorm/details.
+  const autoLaag = new OffscreenCanvas(W, H);
+  const al = autoLaag.getContext("2d")!;
+  al.imageSmoothingQuality = "high";
+  al.drawImage(schoon, x - x0 * s, y - y0 * s, iw * s, ih * s);
+  const ad = al.getImageData(0, 0, W, H).data;
+
+  // Vloerlijn: per kolom het laagste autopunt. Links en rechts het laagste punt (banden)
+  // bepalen samen de vloer — bij een schuin aanzicht staat het achterwiel hoger in beeld.
+  const bodem = new Int32Array(W).fill(-1);
+  for (let px_ = 0; px_ < W; px_++)
+    for (let py = H - 1; py >= 0; py--)
+      if (ad[(py * W + px_) * 4 + 3] > 128) {
+        bodem[px_] = py;
+        break;
+      }
+  const xl = Math.round(x), xr = Math.round(x + w) - 1, derde = Math.max(1, Math.round(w / 5)); // buitenste vijfde: het achterste wiel bij een schuin aanzicht
+  let pl = xl, pr = xr;
+  for (let i = xl; i < xl + derde; i++) if (bodem[i] > bodem[pl]) pl = i;
+  for (let i = xr; i > xr - derde; i--) if (bodem[i] > bodem[pr]) pr = i;
+  const vloer = (px_: number) => bodem[pl] + ((bodem[pr] - bodem[pl]) * (px_ - pl)) / Math.max(1, pr - pl);
 
   const c = new OffscreenCanvas(W, H);
   const g = c.getContext("2d")!;
+  // Horizon (wand/vloer) altijd ruim boven het hoogst staande wiel: bij een schuin aanzicht
+  // staat het achterste wiel hoger in beeld en mag dat niet tegen de wand lijken te staan.
+  tekenShowroom(g, Math.max(0.4 * H, Math.min(0.555 * H, Math.min(bodem[pl], bodem[pr]) - 0.13 * H)));
 
-  // Wand en vloer in één verloop: geen harde horizonlijn.
-  let gr = g.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, "#e3e4e6");
-  gr.addColorStop(0.55, "#f7f7f8");
-  gr.addColorStop(0.6, "#eeeff0");
-  gr.addColorStop(1, "#c8cacd");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, W, H);
-  gr = g.createRadialGradient(W / 2, 0.58 * H, 0, W / 2, 0.58 * H, W * 0.75);
-  gr.addColorStop(0, "rgba(255,255,255,0.75)");
-  gr.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, W, H);
+  // Spiegeling in de gepolijste vloer: per kolom gespiegeld om de vloerlijn, naar onder uitfadend.
+  const spiegel = new ImageData(W, H);
+  const sd = spiegel.data;
+  const diepte = Math.round(h * 0.55);
+  for (let px_ = 0; px_ < W; px_++) {
+    if (bodem[px_] < 0) continue;
+    const v = Math.round(vloer(px_));
+    for (let d = 1; d < diepte; d++) {
+      const bronY = v - d, doelY = v + d;
+      if (bronY < 0 || doelY >= H) break;
+      const b = (bronY * W + px_) * 4, o = (doelY * W + px_) * 4;
+      const a = ad[b + 3];
+      if (!a) continue;
+      sd[o] = ad[b];
+      sd[o + 1] = ad[b + 1];
+      sd[o + 2] = ad[b + 2];
+      sd[o + 3] = a * 0.22 * Math.pow(1 - d / diepte, 1.8);
+    }
+  }
+  const sl = new OffscreenCanvas(W, H);
+  sl.getContext("2d")!.putImageData(spiegel, 0, 0);
+  g.filter = "blur(4px)";
+  g.drawImage(sl, 0, 0);
 
-  // Spiegeling in de glanzende vloer, naar onder uitfadend.
-  const r = new OffscreenCanvas(W, H);
-  const rc = r.getContext("2d")!;
-  rc.translate(0, 2 * VLOER);
-  rc.scale(1, -1);
-  teken(rc);
-  rc.setTransform(1, 0, 0, 1, 0, 0);
-  rc.globalCompositeOperation = "destination-in";
-  gr = rc.createLinearGradient(0, VLOER, 0, VLOER + h * 0.6);
-  gr.addColorStop(0, "rgba(0,0,0,0.22)");
-  gr.addColorStop(1, "rgba(0,0,0,0)");
-  rc.fillStyle = gr;
-  rc.fillRect(0, VLOER, W, H - VLOER);
-  g.filter = "blur(3px)";
-  g.drawImage(r, 0, 0);
-
-  // Contactschaduw onder de banden.
-  g.filter = "blur(14px)";
-  g.fillStyle = "rgba(0,0,0,0.35)";
-  g.beginPath();
-  g.ellipse(W / 2, VLOER - 2, w * 0.46, 10, 0, 0, Math.PI * 2);
-  g.fill();
+  // Schaduw: brede zachte schaduw onder de auto + donkere contactschaduw waar de banden staan.
+  const schaduw = (blur: number, sterkte: number, dik: number, bereik: number) => {
+    const sc = new OffscreenCanvas(W, H);
+    const sg = sc.getContext("2d")!;
+    for (let px_ = 0; px_ < W; px_++) {
+      if (bodem[px_] < 0) continue;
+      const v = vloer(px_);
+      const a = sterkte * Math.exp(-Math.max(0, v - bodem[px_]) / bereik);
+      if (a < 0.01) continue;
+      sg.fillStyle = `rgba(0,0,0,${a})`;
+      sg.fillRect(px_, v - dik * 0.6, 1, dik);
+    }
+    g.filter = `blur(${blur}px)`;
+    g.drawImage(sc, 0, 0);
+  };
+  schaduw(26, 0.28, H * 0.035, h * 0.25);
+  // Plat geslagen silhouet als zachte schaduw onder de hele auto: zo "staat" ook een
+  // schuin aanzicht op de vloer in plaats van erboven te zweven.
+  const vloerGem = (bodem[pl] + bodem[pr]) / 2;
+  const plat = new OffscreenCanvas(W, H);
+  const pg = plat.getContext("2d")!;
+  pg.filter = "brightness(0)";
+  pg.translate(0, vloerGem);
+  pg.scale(1, 0.07);
+  pg.translate(0, -vloerGem);
+  pg.drawImage(autoLaag, 0, 0);
+  g.filter = "blur(18px)";
+  g.globalAlpha = 0.55;
+  g.drawImage(plat, 0, h * 0.012);
+  g.globalAlpha = 1;
+  schaduw(5, 0.75, H * 0.008, h * 0.02);
   g.filter = "none";
 
-  teken(g);
-  return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+  g.drawImage(autoLaag, 0, 0);
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.93 });
+}
+
+/**
+ * Showroom-achtergrond: lichtgrijze wand met drie spots, zachte horizon en een gepolijste
+ * betonvloer met de weerkaatsing van de spots. Vast decor — elke foto staat in dezelfde ruimte.
+ */
+function tekenShowroom(g: OffscreenCanvasRenderingContext2D, HZ = 0.555 * H) {
+  // Wand: middengrijs, zodat de spots er duidelijk uit springen.
+  let gr = g.createLinearGradient(0, 0, 0, HZ);
+  gr.addColorStop(0, "#c8cacd");
+  gr.addColorStop(0.6, "#d9dadc");
+  gr.addColorStop(1, "#e4e5e7");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, W, HZ);
+
+  const spots = [0.17, 0.5, 0.83].map((f) => f * W);
+  for (const sx of spots) {
+    // lichtkegel
+    g.save();
+    g.translate(sx, -0.02 * H);
+    g.scale(1, 1.6);
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.2);
+    gr.addColorStop(0, "rgba(255,255,255,1)");
+    gr.addColorStop(0.25, "rgba(255,255,255,0.85)");
+    gr.addColorStop(0.6, "rgba(255,255,255,0.3)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(-W * 0.2, 0, W * 0.4, W * 0.2);
+    g.restore();
+  }
+
+  // Vloer
+  gr = g.createLinearGradient(0, HZ, 0, H);
+  gr.addColorStop(0, "#d2d3d5");
+  gr.addColorStop(0.35, "#c6c7ca");
+  gr.addColorStop(1, "#d3d4d6");
+  g.fillStyle = gr;
+  g.fillRect(0, HZ, W, H - HZ);
+
+  // Spot-weerkaatsing: lange glanzende vegen in de vloer
+  g.filter = "blur(22px)";
+  for (const sx of spots) {
+    g.save();
+    g.translate(sx, HZ + 0.17 * H);
+    g.scale(0.45, 2.2);
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.1);
+    gr.addColorStop(0, "rgba(255,255,255,0.8)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(-W * 0.1, -W * 0.1, W * 0.2, W * 0.2);
+    g.restore();
+  }
+  // Wand weerkaatst zacht in de vloer net onder de horizon
+  g.filter = "blur(14px)";
+  gr = g.createLinearGradient(0, HZ, 0, HZ + 0.12 * H);
+  gr.addColorStop(0, "rgba(255,255,255,0.18)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr;
+  g.fillRect(0, HZ, W, 0.12 * H);
+
+  const korrel = (n: number, sterkte: number, blur: number, modus: GlobalCompositeOperation) => {
+    const k = new OffscreenCanvas(n, Math.round(n * 0.45));
+    const kc = k.getContext("2d")!;
+    const kd = kc.createImageData(k.width, k.height);
+    let zaad = 7; // vaste reeks: elke foto exact dezelfde vloer
+    for (let i = 0; i < k.width * k.height; i++) {
+      zaad = (zaad * 16807) % 2147483647;
+      const v = (zaad / 2147483647) * 255;
+      kd.data[i * 4] = kd.data[i * 4 + 1] = kd.data[i * 4 + 2] = v;
+      kd.data[i * 4 + 3] = 255;
+    }
+    kc.putImageData(kd, 0, 0);
+    g.filter = `blur(${blur}px)`;
+    g.globalAlpha = sterkte;
+    g.globalCompositeOperation = modus;
+    // Perspectief: dichter bij de horizon wordt de structuur steeds fijner.
+    const N = 48;
+    for (let i = 0; i < N; i++) {
+      const d0 = HZ + (H - HZ) * (i / N), d1 = HZ + (H - HZ) * ((i + 1) / N);
+      const s0 = 1 - Math.sqrt(1 - i / N), s1 = 1 - Math.sqrt(1 - (i + 1) / N);
+      g.drawImage(k, 0, s0 * k.height, k.width, Math.max(0.5, (s1 - s0) * k.height), 0, d0, W, d1 - d0 + 1);
+    }
+    g.globalCompositeOperation = "source-over";
+    g.globalAlpha = 1;
+  };
+  korrel(60, 0.16, 8, "soft-light");
+  korrel(260, 0.1, 1.2, "soft-light");
+  korrel(900, 0.05, 0.4, "overlay");
+
+  g.filter = "blur(5px)";
+  g.fillStyle = "rgba(0,0,0,0.035)";
+  g.fillRect(0, HZ - 1, W, 3);
+  g.filter = "none";
+  gr = g.createRadialGradient(W / 2, HZ, H * 0.35, W / 2, HZ, W * 0.85);
+  gr.addColorStop(0, "rgba(0,0,0,0)");
+  gr.addColorStop(1, "rgba(0,0,0,0.12)");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, W, H);
 }
 
 /** Navy schuine VERKOCHT-band over een (opgeslagen) studiofoto — alleen bij downloaden. */
@@ -657,7 +809,7 @@ export default function DealerFotosContent() {
             {map ? "Deze map is nog leeg — upload foto's" : "Kies een map of maak een nieuwe aan met het kenteken"}
           </p>
           <p className="text-xs max-w-sm">
-            Elke foto wordt vrijstaand gemaakt en in een witte studio gezet — altijd 1080×1350 (4:5), auto op dezelfde plek.
+            Elke foto wordt vrijstaand gemaakt en in een showroom gezet — altijd 1600×1200 (4:3). De auto zelf blijft pixel voor pixel ongewijzigd.
             De eerste keer laadt het model even (±40 MB).
           </p>
         </div>
@@ -674,7 +826,7 @@ export default function DealerFotosContent() {
                 key={i.sleutel}
                 style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden", opacity: i.status === "overgeslagen" ? 0.55 : 1 }}
               >
-                <div className="relative flex items-center justify-center overflow-hidden" style={{ aspectRatio: "4 / 5", backgroundColor: "#f1f2f4" }}>
+                <div className="relative flex items-center justify-center overflow-hidden" style={{ aspectRatio: "4 / 3", backgroundColor: "#f1f2f4" }}>
                   {toon ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={toon} alt={i.naam} className="w-full h-full object-cover" />
