@@ -162,11 +162,11 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
         if (x > x1) x1 = x;
       }
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  // Plaatsing zoals een echte showroomfoto: auto groot in beeld met lucht eromheen, dak rond
-  // 22% van de hoogte; de banden nooit hoger dan 74% (anders "zweeft" hij boven de horizon).
-  const s = Math.min((0.86 * W) / bw, (0.62 * H) / bh);
+  // Plaatsing zoals de referentie-showroomfoto's: auto ±58% van de hoogte / max 70% van de
+  // breedte, dak rond 20%, banden tussen 74% en 82% van de hoogte.
+  const s = Math.min((0.78 * W) / bw, (0.58 * H) / bh);
   const w = bw * s, h = bh * s;
-  const onder = Math.min(0.88 * H, Math.max(0.74 * H, 0.22 * H + h));
+  const onder = Math.min(0.82 * H, Math.max(0.74 * H, 0.2 * H + h));
   const x = (W - w) / 2, y = onder - h;
 
   // De auto zelf: ongewijzigde pixels, alleen geschaald. Niets aan kleur/vorm/details.
@@ -195,12 +195,12 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   const g = c.getContext("2d")!;
   // Horizon (wand/vloer) altijd ruim boven het hoogst staande wiel: bij een schuin aanzicht
   // staat het achterste wiel hoger in beeld en mag dat niet tegen de wand lijken te staan.
-  tekenShowroom(g, Math.max(0.4 * H, Math.min(0.555 * H, Math.min(bodem[pl], bodem[pr]) - 0.13 * H)));
+  tekenShowroom(g, Math.max(0.42 * H, Math.min(0.53 * H, Math.min(bodem[pl], bodem[pr]) - 0.05 * H)));
 
   // Spiegeling in de gepolijste vloer: per kolom gespiegeld om de vloerlijn, naar onder uitfadend.
   const spiegel = new ImageData(W, H);
   const sd = spiegel.data;
-  const diepte = Math.round(h * 0.55);
+  const diepte = Math.round(h * 0.32);
   for (let px_ = 0; px_ < W; px_++) {
     if (bodem[px_] < 0) continue;
     const v = Math.round(vloer(px_));
@@ -213,12 +213,12 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
       sd[o] = ad[b];
       sd[o + 1] = ad[b + 1];
       sd[o + 2] = ad[b + 2];
-      sd[o + 3] = a * 0.22 * Math.pow(1 - d / diepte, 1.8);
+      sd[o + 3] = a * 0.26 * Math.pow(1 - d / diepte, 2.2);
     }
   }
   const sl = new OffscreenCanvas(W, H);
   sl.getContext("2d")!.putImageData(spiegel, 0, 0);
-  g.filter = "blur(4px)";
+  g.filter = "blur(6px)";
   g.drawImage(sl, 0, 0);
 
   // Schaduw: brede zachte schaduw onder de auto + donkere contactschaduw waar de banden staan.
@@ -236,7 +236,7 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
     g.filter = `blur(${blur}px)`;
     g.drawImage(sc, 0, 0);
   };
-  schaduw(26, 0.28, H * 0.035, h * 0.25);
+  schaduw(26, 0.4, H * 0.035, h * 0.25);
   // Plat geslagen silhouet als zachte schaduw onder de hele auto: zo "staat" ook een
   // schuin aanzicht op de vloer in plaats van erboven te zweven.
   const vloerGem = (bodem[pl] + bodem[pr]) / 2;
@@ -248,10 +248,10 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
   pg.translate(0, -vloerGem);
   pg.drawImage(autoLaag, 0, 0);
   g.filter = "blur(18px)";
-  g.globalAlpha = 0.55;
+  g.globalAlpha = 0.75;
   g.drawImage(plat, 0, h * 0.012);
   g.globalAlpha = 1;
-  schaduw(5, 0.75, H * 0.008, h * 0.02);
+  schaduw(5, 0.9, H * 0.008, h * 0.02);
   g.filter = "none";
 
   g.drawImage(autoLaag, 0, 0);
@@ -259,68 +259,44 @@ async function studioFoto(vrijstaand: Blob): Promise<Blob> {
 }
 
 /**
- * Showroom-achtergrond: lichtgrijze wand met drie spots, zachte horizon en een gepolijste
- * betonvloer met de weerkaatsing van de spots. Vast decor — elke foto staat in dezelfde ruimte.
+ * Showroom-achtergrond, nagemaakt van de referentiefoto's (gemeten kleuren): effen
+ * lichtgrijze wand (≈#c4–#d4), scherpe horizon, en een middengrijze gepolijste betonvloer
+ * met vlekkerige structuur en zachte glans. Vast decor — elke foto staat in dezelfde ruimte.
  */
-function tekenShowroom(g: OffscreenCanvasRenderingContext2D, HZ = 0.555 * H) {
-  // Wand: middengrijs, zodat de spots er duidelijk uit springen.
+function tekenShowroom(g: OffscreenCanvasRenderingContext2D, HZ = 0.52 * H) {
+  // Wand: bovenaan iets donkerder, naar de horizon toe licht en vlak.
   let gr = g.createLinearGradient(0, 0, 0, HZ);
-  gr.addColorStop(0, "#c8cacd");
-  gr.addColorStop(0.6, "#d9dadc");
-  gr.addColorStop(1, "#e4e5e7");
+  gr.addColorStop(0, "#bfbfc1");
+  gr.addColorStop(0.35, "#d1d0d2");
+  gr.addColorStop(1, "#d5d4d6");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, W, HZ);
+  // Zijkanten van de wand iets donkerder (licht valt in het midden).
+  gr = g.createLinearGradient(0, 0, W, 0);
+  gr.addColorStop(0, "rgba(0,0,0,0.06)");
+  gr.addColorStop(0.25, "rgba(0,0,0,0)");
+  gr.addColorStop(0.75, "rgba(0,0,0,0)");
+  gr.addColorStop(1, "rgba(0,0,0,0.06)");
   g.fillStyle = gr;
   g.fillRect(0, 0, W, HZ);
 
-  const spots = [0.17, 0.5, 0.83].map((f) => f * W);
-  for (const sx of spots) {
-    // lichtkegel
-    g.save();
-    g.translate(sx, -0.02 * H);
-    g.scale(1, 1.6);
-    gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.2);
-    gr.addColorStop(0, "rgba(255,255,255,1)");
-    gr.addColorStop(0.25, "rgba(255,255,255,0.85)");
-    gr.addColorStop(0.6, "rgba(255,255,255,0.3)");
-    gr.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = gr;
-    g.fillRect(-W * 0.2, 0, W * 0.4, W * 0.2);
-    g.restore();
-  }
-
-  // Vloer
+  // Vloer: net onder de horizon donkerder, dan de lichte weerkaatsing van de wand,
+  // naar voren toe weer iets donkerder.
   gr = g.createLinearGradient(0, HZ, 0, H);
-  gr.addColorStop(0, "#d2d3d5");
-  gr.addColorStop(0.35, "#c6c7ca");
-  gr.addColorStop(1, "#d3d4d6");
+  gr.addColorStop(0, "#8d8d8e");
+  gr.addColorStop(0.05, "#a0a0a1");
+  gr.addColorStop(0.25, "#a8a8a9");
+  gr.addColorStop(0.6, "#a1a1a1");
+  gr.addColorStop(1, "#929292");
   g.fillStyle = gr;
   g.fillRect(0, HZ, W, H - HZ);
 
-  // Spot-weerkaatsing: lange glanzende vegen in de vloer
-  g.filter = "blur(22px)";
-  for (const sx of spots) {
-    g.save();
-    g.translate(sx, HZ + 0.17 * H);
-    g.scale(0.45, 2.2);
-    gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.1);
-    gr.addColorStop(0, "rgba(255,255,255,0.8)");
-    gr.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = gr;
-    g.fillRect(-W * 0.1, -W * 0.1, W * 0.2, W * 0.2);
-    g.restore();
-  }
-  // Wand weerkaatst zacht in de vloer net onder de horizon
-  g.filter = "blur(14px)";
-  gr = g.createLinearGradient(0, HZ, 0, HZ + 0.12 * H);
-  gr.addColorStop(0, "rgba(255,255,255,0.18)");
-  gr.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = gr;
-  g.fillRect(0, HZ, W, 0.12 * H);
-
-  const korrel = (n: number, sterkte: number, blur: number, modus: GlobalCompositeOperation) => {
-    const k = new OffscreenCanvas(n, Math.round(n * 0.45));
+  // Betonstructuur in perspectief: grote vlekken + middelgrove wolken + fijne korrel.
+  const korrel = (n: number, sterkte: number, blur: number, zaadStart: number) => {
+    const k = new OffscreenCanvas(n, Math.max(2, Math.round(n * 0.5)));
     const kc = k.getContext("2d")!;
     const kd = kc.createImageData(k.width, k.height);
-    let zaad = 7; // vaste reeks: elke foto exact dezelfde vloer
+    let zaad = zaadStart; // vaste reeks: elke foto exact dezelfde vloer
     for (let i = 0; i < k.width * k.height; i++) {
       zaad = (zaad * 16807) % 2147483647;
       const v = (zaad / 2147483647) * 255;
@@ -328,32 +304,39 @@ function tekenShowroom(g: OffscreenCanvasRenderingContext2D, HZ = 0.555 * H) {
       kd.data[i * 4 + 3] = 255;
     }
     kc.putImageData(kd, 0, 0);
+    g.save();
     g.filter = `blur(${blur}px)`;
     g.globalAlpha = sterkte;
-    g.globalCompositeOperation = modus;
-    // Perspectief: dichter bij de horizon wordt de structuur steeds fijner.
-    const N = 48;
+    g.globalCompositeOperation = "soft-light";
+    g.imageSmoothingQuality = "high";
+    const N = 60;
     for (let i = 0; i < N; i++) {
       const d0 = HZ + (H - HZ) * (i / N), d1 = HZ + (H - HZ) * ((i + 1) / N);
       const s0 = 1 - Math.sqrt(1 - i / N), s1 = 1 - Math.sqrt(1 - (i + 1) / N);
-      g.drawImage(k, 0, s0 * k.height, k.width, Math.max(0.5, (s1 - s0) * k.height), 0, d0, W, d1 - d0 + 1);
+      g.drawImage(k, 0, s0 * k.height, k.width, Math.max(0.5, (s1 - s0) * k.height), -W * 0.1, d0, W * 1.2, d1 - d0 + 1);
     }
-    g.globalCompositeOperation = "source-over";
-    g.globalAlpha = 1;
+    g.restore();
   };
-  korrel(60, 0.16, 8, "soft-light");
-  korrel(260, 0.1, 1.2, "soft-light");
-  korrel(900, 0.05, 0.4, "overlay");
+  korrel(24, 0.22, 24, 11);
+  korrel(90, 0.12, 5, 23);
+  korrel(320, 0.1, 1.2, 37);
+  korrel(900, 0.06, 0.4, 41);
 
-  g.filter = "blur(5px)";
-  g.fillStyle = "rgba(0,0,0,0.035)";
-  g.fillRect(0, HZ - 1, W, 3);
-  g.filter = "none";
-  gr = g.createRadialGradient(W / 2, HZ, H * 0.35, W / 2, HZ, W * 0.85);
-  gr.addColorStop(0, "rgba(0,0,0,0)");
-  gr.addColorStop(1, "rgba(0,0,0,0.12)");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, W, H);
+  // Glans: de lichte wand weerkaatst als zachte verticale vegen in de vloer.
+  g.save();
+  g.filter = "blur(40px)";
+  for (const [fx, a] of [[0.12, 0.09], [0.36, 0.05], [0.64, 0.05], [0.88, 0.09]] as const) {
+    gr = g.createLinearGradient(0, HZ, 0, H);
+    gr.addColorStop(0, `rgba(255,255,255,${a})`);
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(fx * W - W * 0.06, HZ, W * 0.12, H - HZ);
+  }
+  g.restore();
+
+  // Scherpe maar niet harde horizon (zoals in een echte studio-hoek).
+  g.fillStyle = "rgba(0,0,0,0.07)";
+  g.fillRect(0, HZ, W, 2);
 }
 
 /** Navy schuine VERKOCHT-band over een (opgeslagen) studiofoto — alleen bij downloaden. */
