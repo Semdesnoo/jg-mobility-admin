@@ -5,7 +5,7 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { X, Plus, ArrowLeft, Search, Upload, Sparkles } from "lucide-react";
+import { X, Plus, ArrowLeft, Search, Upload, Sparkles, ImagePlus } from "lucide-react";
 import type { Auto } from "@/lib/autos";
 import { zonderBtw, metBtw } from "@/lib/prijs";
 import { isBedrijfswagen, normaliseerBodytype } from "@/lib/voertuig";
@@ -375,6 +375,28 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
 
   const verwijderFoto = (index: number) => {
     setFotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Demo-auto: auto komt binnenkort, foto's zijn er nog niet. Eén "Foto's volgen"-afbeelding
+  // in huisstijl als hoofdfoto. Komen de echte foto's, dan deze gewoon weghalen.
+  const [demoBezig, setDemoBezig] = useState(false);
+  const [demoFout, setDemoFout] = useState("");
+  const maakDemo = async () => {
+    if (!form.merk.trim()) {
+      setDemoFout("Zoek eerst het kenteken op (of vul merk en model in) — die komen op de afbeelding.");
+      return;
+    }
+    setDemoFout("");
+    setDemoBezig(true);
+    try {
+      const { maakDemoFoto } = await import("@/lib/demo-foto");
+      const file = await maakDemoFoto({ merk: form.merk, model: form.model, bodytype: form.bodytype });
+      setFotos((prev) => [{ kind: "nieuw", file, preview: URL.createObjectURL(file) }, ...prev]);
+    } catch (e) {
+      setDemoFout(e instanceof Error ? e.message : "Demo-afbeelding maken mislukt");
+    } finally {
+      setDemoBezig(false);
+    }
   };
 
   const verplaatsFoto = (van: number, naar: number) => {
@@ -814,6 +836,21 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
 
         {/* ── FOTO'S ── */}
         <Sectie titel={`Foto's (${fotos.length})`}>
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <button
+              type="button"
+              onClick={maakDemo}
+              disabled={demoBezig}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold disabled:opacity-50"
+              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control, 10px)" }}
+            >
+              <ImagePlus size={14} /> {demoBezig ? "Bezig…" : "Demo-auto: “Foto’s volgen”-afbeelding"}
+            </button>
+            <p className="text-xs" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+              Auto komt binnenkort? Kenteken opzoeken, klik hier — haal de afbeelding weg zodra de echte foto&apos;s er zijn.
+            </p>
+            {demoFout && <p className="text-xs w-full" style={{ color: "#b91c1c", fontFamily: "var(--font-inter)" }}>{demoFout}</p>}
+          </div>
           <div
             className="border-2 border-dashed p-8 text-center cursor-pointer transition-all hover:opacity-70"
             style={{ borderColor: "rgba(0,19,55,0.2)" }}
