@@ -1,12 +1,13 @@
 /**
  * "Foto's volgen"-afbeelding voor een auto die binnenkort binnenkomt (demo-auto).
- * Subtiel en rustig: bijna-zwart marineblauw, zacht licht van boven op de vloer, de auto als
- * puur zwart silhouet met alleen een dunne lichtrand langs het dak (geen merk, geen kenteken),
- * klein logo en ingetogen typografie. 1600×1200, net als de rest van de site.
- * Silhouetten staan in /public/demo/*.webp.
+ * Blauw en wit, in de huisstijl van de site: marineblauwe balk boven (wit logo),
+ * een lichte witte studio met merk + model en de auto als marineblauw silhouet (geen merk,
+ * geen kenteken), en onderin een marineblauwe balk met "FOTO'S VOLGEN".
+ * 1600×1200, net als de rest van de site. Silhouetten staan in /public/demo/*.webp.
  */
 const W = 1600;
 const H = 1200;
+const NAVY = "#001337";
 
 /** Carrosserie uit het formulier → welk silhouet. */
 export function silhouetVoor(bodytype: string): string {
@@ -43,14 +44,6 @@ function gespatieerd(g: CanvasRenderingContext2D, tekst: string, cx: number, y: 
   return breed;
 }
 
-/** Losse tekenlaag op beeldgrootte. */
-function laag() {
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  return { c, g: c.getContext("2d")! };
-}
-
 export async function maakDemoFoto(o: { merk: string; model: string; bodytype: string }): Promise<File> {
   const [auto, logo] = await Promise.all([
     laad(`/demo/${silhouetVoor(o.bodytype)}.webp`),
@@ -60,141 +53,83 @@ export async function maakDemoFoto(o: { merk: string; model: string; bodytype: s
   const sans = font("--font-inter", "Arial, sans-serif");
   await document.fonts.ready;
 
-  const { c, g } = laag();
-  const VLOER = 0.72 * H;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  const BOVEN = 0.22 * H; // marineblauwe balk boven
+  const ONDER = 0.86 * H; // marineblauwe balk onder begint hier
+  const VLOER = 0.78 * H;
 
-  // Achtergrond: bijna zwart, met een zachte plas marineblauw licht op de vloer.
-  g.fillStyle = "#03070f";
+  // Witte studio: wit, met een zachte overgang naar een heel licht grijsblauwe vloer.
+  const gr = g.createLinearGradient(0, BOVEN, 0, ONDER);
+  gr.addColorStop(0, "#ffffff");
+  gr.addColorStop(0.6, "#f4f6f9");
+  gr.addColorStop(0.66, "#e8ecf1");
+  gr.addColorStop(1, "#f3f5f8");
+  g.fillStyle = gr;
   g.fillRect(0, 0, W, H);
-  let gr = g.createRadialGradient(W / 2, VLOER, 0, W / 2, VLOER, W * 0.55);
-  gr.addColorStop(0, "rgba(70,95,140,0.75)");
-  gr.addColorStop(0.45, "rgba(24,38,68,0.45)");
-  gr.addColorStop(1, "rgba(3,7,15,0)");
-  g.save();
-  g.translate(0, VLOER);
-  g.scale(1, 0.55);
-  g.translate(0, -VLOER);
-  g.fillStyle = gr;
-  g.fillRect(0, 0, W, H * 2);
-  g.restore();
-  // Zachte lichtbundel van boven.
-  g.save();
-  g.filter = "blur(40px)";
-  gr = g.createLinearGradient(0, 0, 0, VLOER);
-  gr.addColorStop(0, "rgba(120,140,180,0)");
-  gr.addColorStop(1, "rgba(120,140,180,0.07)");
-  g.fillStyle = gr;
-  g.beginPath();
-  g.moveTo(W * 0.42, 0);
-  g.lineTo(W * 0.58, 0);
-  g.lineTo(W * 0.82, VLOER);
-  g.lineTo(W * 0.18, VLOER);
-  g.closePath();
-  g.fill();
-  g.restore();
 
-  // Plaatsing: auto ±58% breed, banden op de vloer.
-  const s = Math.min((0.58 * W) / auto.width, (0.34 * H) / auto.height);
+  // Plaatsing: auto ±56% breed, banden op de vloer.
+  const s = Math.min((0.56 * W) / auto.width, (0.32 * H) / auto.height);
   const aw = auto.width * s, ah = auto.height * s;
-  const ax = (W - aw) / 2, ay = VLOER + 0.02 * H - ah;
+  const ax = (W - aw) / 2, ay = VLOER - ah;
 
-  // Tegenlicht achter de auto: houdt het zwarte silhouet los van de achtergrond.
-  {
-    const { c: l, g: lg } = laag();
-    lg.filter = "brightness(0) invert(1) blur(60px)";
-    lg.drawImage(auto, ax - aw * 0.04, ay - ah * 0.06, aw * 1.08, ah * 1.08);
-    g.globalAlpha = 0.16;
-    g.drawImage(l, 0, 0);
-    g.globalAlpha = 1;
-  }
-
-  // Contactschaduw.
+  // Zachte schaduw onder de auto.
   g.save();
-  g.filter = "blur(14px)";
-  g.fillStyle = "rgba(0,0,0,0.9)";
+  g.filter = "blur(18px)";
+  g.fillStyle = "rgba(0,19,55,0.3)";
   g.beginPath();
-  g.ellipse(W / 2, ay + ah - 4, aw * 0.48, 10, 0, 0, Math.PI * 2);
+  g.ellipse(W / 2, VLOER - 2, aw * 0.5, 14, 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
 
-  // Auto: puur zwart silhouet + heel zwakke vloerspiegeling.
-  {
-    const { c: l, g: lg } = laag();
-    lg.filter = "brightness(0)";
-    lg.drawImage(auto, ax, ay, aw, ah);
-    g.save();
-    g.translate(0, 2 * (ay + ah));
-    g.scale(1, -1);
-    g.globalAlpha = 0.5;
-    g.drawImage(l, 0, 0);
-    g.restore();
-    gr = g.createLinearGradient(0, ay + ah, 0, ay + ah + ah * 0.35);
-    gr.addColorStop(0, "rgba(3,7,15,0.35)");
-    gr.addColorStop(1, "rgba(3,7,15,1)");
-    g.fillStyle = gr;
-    g.fillRect(0, ay + ah, W, H - ay - ah);
-    g.drawImage(l, 0, 0);
-  }
+  // Auto als marineblauw silhouet + vage spiegeling.
+  const l = document.createElement("canvas");
+  l.width = W;
+  l.height = H;
+  const lg = l.getContext("2d")!;
+  lg.drawImage(auto, ax, ay, aw, ah);
+  lg.globalCompositeOperation = "source-in";
+  lg.fillStyle = NAVY;
+  lg.fillRect(0, 0, W, H);
+  g.save();
+  g.translate(0, 2 * VLOER);
+  g.scale(1, -1);
+  g.globalAlpha = 0.07;
+  g.drawImage(l, 0, 0);
+  g.restore();
+  g.drawImage(l, 0, 0);
 
-  // Dunne lichtrand alleen langs dak en motorkap (licht van boven), midden het sterkst.
-  {
-    const { c: l, g: lg } = laag();
-    lg.filter = "brightness(0) invert(1)";
-    lg.drawImage(auto, ax, ay, aw, ah);
-    lg.filter = "none";
-    lg.globalCompositeOperation = "destination-out";
-    lg.drawImage(auto, ax, ay + 3, aw, ah);
-    lg.globalCompositeOperation = "destination-in";
-    gr = lg.createLinearGradient(0, ay, 0, ay + ah * 0.55);
-    gr.addColorStop(0, "rgba(0,0,0,1)");
-    gr.addColorStop(1, "rgba(0,0,0,0)");
-    lg.fillStyle = gr;
-    lg.fillRect(0, 0, W, H);
-    gr = lg.createLinearGradient(ax, 0, ax + aw, 0);
-    gr.addColorStop(0, "rgba(0,0,0,0.25)");
-    gr.addColorStop(0.5, "rgba(0,0,0,1)");
-    gr.addColorStop(1, "rgba(0,0,0,0.25)");
-    lg.fillStyle = gr;
-    lg.fillRect(0, 0, W, H);
-    g.save();
-    g.globalAlpha = 0.85;
-    g.filter = "blur(0.6px)";
-    g.drawImage(l, 0, 0);
-    g.restore();
-  }
+  // Balk boven met wit logo.
+  g.fillStyle = NAVY;
+  g.fillRect(0, 0, W, BOVEN);
+  const lh = 0.18 * H;
+  g.drawImage(logo, (W - lh) / 2, (BOVEN - lh) / 2, lh, lh);
 
-  // Lichte vignettering.
-  gr = g.createRadialGradient(W / 2, H * 0.55, H * 0.35, W / 2, H * 0.55, W * 0.75);
-  gr.addColorStop(0, "rgba(0,0,0,0)");
-  gr.addColorStop(1, "rgba(0,0,0,0.55)");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, W, H);
-
-  // Logo: klein, bovenaan.
-  const lh = 0.12 * H;
-  g.drawImage(logo, (W - lh) / 2, 0.05 * H, lh, lh);
-
-  // Merk + model: rustig, niet schreeuwerig.
+  // Merk + model in de witte studio, boven de auto.
   g.textBaseline = "alphabetic";
-  g.fillStyle = "rgba(255,255,255,0.5)";
-  g.font = `500 17px ${sans}`;
-  gespatieerd(g, "BINNENKORT BIJ JG MOBILITY", W / 2, 0.255 * H, 8);
+  g.fillStyle = "rgba(0,19,55,0.5)";
+  g.font = `600 18px ${sans}`;
+  gespatieerd(g, "BINNENKORT BIJ JG MOBILITY", W / 2, BOVEN + 0.075 * H, 8);
   const titel = `${o.merk} ${o.model}`.trim();
-  let grootte = 52;
-  g.font = `600 ${grootte}px ${serif}`;
-  while (g.measureText(titel).width > 0.7 * W && grootte > 28) g.font = `600 ${(grootte -= 4)}px ${serif}`;
-  g.fillStyle = "#ffffff";
-  if (titel) gespatieerd(g, titel, W / 2, 0.315 * H, 1.5);
+  let grootte = 60;
+  g.font = `700 ${grootte}px ${serif}`;
+  while (g.measureText(titel).width > 0.8 * W && grootte > 30) g.font = `700 ${(grootte -= 4)}px ${serif}`;
+  g.fillStyle = NAVY;
+  if (titel) gespatieerd(g, titel, W / 2, BOVEN + 0.14 * H, 1.5);
 
-  // Foto's volgen: klein en gespatieerd, met dunne lijntjes ernaast.
-  g.font = `500 22px ${sans}`;
-  g.fillStyle = "rgba(255,255,255,0.85)";
-  const y = 0.89 * H;
-  const breed = gespatieerd(g, "FOTO\u2019S VOLGEN", W / 2, y, 10);
-  g.fillStyle = "rgba(255,255,255,0.35)";
-  const lijn = 70, gat = 28;
-  g.fillRect(W / 2 - breed / 2 - gat - lijn, y - 8, lijn, 1);
-  g.fillRect(W / 2 + breed / 2 + gat, y - 8, lijn, 1);
+  // Balk onder: FOTO'S VOLGEN in wit.
+  g.fillStyle = NAVY;
+  g.fillRect(0, ONDER, W, H - ONDER);
+  g.fillStyle = "#ffffff";
+  g.font = `600 40px ${sans}`;
+  const y = ONDER + (H - ONDER) / 2 + 14;
+  const breed = gespatieerd(g, "FOTO\u2019S VOLGEN", W / 2, y, 14);
+  g.fillStyle = "rgba(255,255,255,0.4)";
+  const lijn = 90, gat = 36;
+  g.fillRect(W / 2 - breed / 2 - gat - lijn, y - 14, lijn, 2);
+  g.fillRect(W / 2 + breed / 2 + gat, y - 14, lijn, 2);
 
   const blob = await new Promise<Blob>((ok, fout) => c.toBlob((b) => (b ? ok(b) : fout(new Error("Afbeelding maken mislukt"))), "image/jpeg", 0.92));
   return new File([blob], "fotos-volgen.jpg", { type: "image/jpeg" });
