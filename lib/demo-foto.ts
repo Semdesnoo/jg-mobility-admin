@@ -1,8 +1,7 @@
 /**
  * "Foto's volgen"-afbeelding voor een auto die binnenkort binnenkomt (demo-auto).
- * Blauw en wit, in de huisstijl van de site: marineblauwe balk boven (wit logo),
- * een lichte witte studio met merk + model en de auto als marineblauw silhouet (geen merk,
- * geen kenteken), en onderin een marineblauwe balk met "FOTO'S VOLGEN".
+ * Blauw op wit, in de huisstijl van de site: marineblauw logo, merk + model, de auto als
+ * marineblauw silhouet (geen merk, geen kenteken) en "FOTO'S VOLGEN".
  * 1600×1200, net als de rest van de site. Silhouetten staan in /public/demo/*.webp.
  */
 const W = 1600;
@@ -57,59 +56,59 @@ export async function maakDemoFoto(o: { merk: string; model: string; bodytype: s
   c.width = W;
   c.height = H;
   const g = c.getContext("2d")!;
-  const BOVEN = 0.22 * H; // marineblauwe balk boven
-  const ONDER = 0.86 * H; // marineblauwe balk onder begint hier
-  const VLOER = 0.78 * H;
 
-  // Effen witte achtergrond: geen vloerband, geen schaduw, geen spiegeling.
+  // Alles staat binnen een veilige middenband (14%–86% van de hoogte): de autokaart op de
+  // site snijdt boven en onder een stuk af (object-cover op een bredere verhouding), en daar
+  // mag niets belangrijks zitten. Effen wit, geen balken, geen schaduw.
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, W, H);
 
-  // Plaatsing: auto ±56% breed, banden op de vloer.
-  const s = Math.min((0.56 * W) / auto.width, (0.32 * H) / auto.height);
-  const aw = auto.width * s, ah = auto.height * s;
-  const ax = (W - aw) / 2, ay = VLOER - ah;
+  // Logo in marineblauw (het bestand is wit).
+  const lh = 0.12 * H;
+  const ll = document.createElement("canvas");
+  ll.width = Math.round(lh);
+  ll.height = Math.round(lh);
+  const lc = ll.getContext("2d")!;
+  lc.drawImage(logo, 0, 0, ll.width, ll.height);
+  lc.globalCompositeOperation = "source-in";
+  lc.fillStyle = NAVY;
+  lc.fillRect(0, 0, ll.width, ll.height);
+  g.drawImage(ll, (W - lh) / 2, 0.15 * H);
 
-  // Auto als marineblauw silhouet — bewust zonder schaduw of spiegeling.
+  // Kopjes.
+  g.textBaseline = "alphabetic";
+  g.fillStyle = "rgba(0,19,55,0.55)";
+  g.font = `600 22px ${sans}`;
+  gespatieerd(g, "BINNENKORT BIJ JG MOBILITY", W / 2, 0.315 * H, 8);
+  const titel = `${o.merk} ${o.model}`.trim();
+  let grootte = 72;
+  g.font = `700 ${grootte}px ${serif}`;
+  while (g.measureText(titel).width > 0.8 * W && grootte > 30) g.font = `700 ${(grootte -= 4)}px ${serif}`;
+  g.fillStyle = NAVY;
+  if (titel) gespatieerd(g, titel, W / 2, 0.375 * H, 1.5);
+
+  // Auto als marineblauw silhouet, onderkant op 76%.
+  const s = Math.min((0.5 * W) / auto.width, (0.28 * H) / auto.height);
+  const aw = auto.width * s, ah = auto.height * s;
   const l = document.createElement("canvas");
   l.width = W;
   l.height = H;
   const lg = l.getContext("2d")!;
-  lg.drawImage(auto, ax, ay, aw, ah);
+  lg.drawImage(auto, (W - aw) / 2, 0.76 * H - ah, aw, ah);
   lg.globalCompositeOperation = "source-in";
   lg.fillStyle = NAVY;
   lg.fillRect(0, 0, W, H);
   g.drawImage(l, 0, 0);
 
-  // Balk boven met wit logo.
+  // FOTO'S VOLGEN met dunne lijntjes.
   g.fillStyle = NAVY;
-  g.fillRect(0, 0, W, BOVEN);
-  const lh = 0.18 * H;
-  g.drawImage(logo, (W - lh) / 2, (BOVEN - lh) / 2, lh, lh);
-
-  // Merk + model in de witte studio, boven de auto.
-  g.textBaseline = "alphabetic";
-  g.fillStyle = "rgba(0,19,55,0.5)";
-  g.font = `600 18px ${sans}`;
-  gespatieerd(g, "BINNENKORT BIJ JG MOBILITY", W / 2, BOVEN + 0.075 * H, 8);
-  const titel = `${o.merk} ${o.model}`.trim();
-  let grootte = 60;
-  g.font = `700 ${grootte}px ${serif}`;
-  while (g.measureText(titel).width > 0.8 * W && grootte > 30) g.font = `700 ${(grootte -= 4)}px ${serif}`;
-  g.fillStyle = NAVY;
-  if (titel) gespatieerd(g, titel, W / 2, BOVEN + 0.14 * H, 1.5);
-
-  // Balk onder: FOTO'S VOLGEN in wit.
-  g.fillStyle = NAVY;
-  g.fillRect(0, ONDER, W, H - ONDER);
-  g.fillStyle = "#ffffff";
-  g.font = `600 40px ${sans}`;
-  const y = ONDER + (H - ONDER) / 2 + 14;
-  const breed = gespatieerd(g, "FOTO\u2019S VOLGEN", W / 2, y, 14);
-  g.fillStyle = "rgba(255,255,255,0.4)";
-  const lijn = 90, gat = 36;
-  g.fillRect(W / 2 - breed / 2 - gat - lijn, y - 14, lijn, 2);
-  g.fillRect(W / 2 + breed / 2 + gat, y - 14, lijn, 2);
+  g.font = `600 36px ${sans}`;
+  const y = 0.835 * H;
+  const breed = gespatieerd(g, "FOTO’S VOLGEN", W / 2, y, 12);
+  g.fillStyle = "rgba(0,19,55,0.35)";
+  const lijn = 80, gat = 32;
+  g.fillRect(W / 2 - breed / 2 - gat - lijn, y - 11, lijn, 2);
+  g.fillRect(W / 2 + breed / 2 + gat, y - 11, lijn, 2);
 
   const blob = await new Promise<Blob>((ok, fout) => c.toBlob((b) => (b ? ok(b) : fout(new Error("Afbeelding maken mislukt"))), "image/jpeg", 0.92));
   return new File([blob], "fotos-volgen.jpg", { type: "image/jpeg" });
