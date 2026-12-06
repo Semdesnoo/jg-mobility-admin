@@ -61,13 +61,8 @@ export async function maakDemoFoto(o: { merk: string; model: string; bodytype: s
   const ONDER = 0.86 * H; // marineblauwe balk onder begint hier
   const VLOER = 0.78 * H;
 
-  // Witte studio: wit, met een zachte overgang naar een heel licht grijsblauwe vloer.
-  const gr = g.createLinearGradient(0, BOVEN, 0, ONDER);
-  gr.addColorStop(0, "#ffffff");
-  gr.addColorStop(0.6, "#f4f6f9");
-  gr.addColorStop(0.66, "#e8ecf1");
-  gr.addColorStop(1, "#f3f5f8");
-  g.fillStyle = gr;
+  // Effen witte achtergrond: geen vloerband, geen schaduw, geen spiegeling.
+  g.fillStyle = "#ffffff";
   g.fillRect(0, 0, W, H);
 
   // Plaatsing: auto ±56% breed, banden op de vloer.
