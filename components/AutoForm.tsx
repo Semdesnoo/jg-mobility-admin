@@ -58,6 +58,7 @@ type FormState = {
   verkocht: boolean;
   gereserveerd: boolean;
   verborgen: boolean;
+  demo: boolean;
   cilinderinhoud: string;
   aantalDeuren: string;
   aantalCilinders: string;
@@ -107,6 +108,7 @@ const leegFormulier = (): FormState => ({
   verkocht: false,
   gereserveerd: false,
   verborgen: false,
+  demo: false,
   cilinderinhoud: "",
   aantalDeuren: "",
   aantalCilinders: "",
@@ -150,6 +152,7 @@ const formulierVanAuto = (a: Auto): FormState => ({
   verkocht: !!a.verkocht,
   gereserveerd: !!a.gereserveerd,
   verborgen: !!a.verborgen,
+  demo: !!a.demo,
   cilinderinhoud: a.cilinderinhoud ?? "",
   aantalDeuren: a.aantalDeuren ?? "",
   aantalCilinders: a.aantalCilinders ?? "",
@@ -443,8 +446,13 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
     e.preventDefault();
     setError("");
 
-    if (!form.merk || !form.model || !form.prijs || !form.km) {
-      setError("Vul minimaal merk, model, prijs en kilometerstand in.");
+    // Demo-auto (komt binnenkort): alleen merk + model verplicht, de rest volgt later.
+    if (form.demo ? !form.merk || !form.model : !form.merk || !form.model || !form.prijs || !form.km) {
+      setError(
+        form.demo
+          ? "Vul minimaal merk en model in (zoek het kenteken op)."
+          : "Vul minimaal merk, model, prijs en kilometerstand in — of zet \"Demo-auto\" aan als de auto nog binnen moet komen."
+      );
       return;
     }
 
@@ -488,9 +496,9 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
         // De database krijgt altijd het bedrag INCLUSIEF btw — daar rekent de rest van
         // het dashboard mee. Het vlaggetje `prijsExclBtw` gaat mee zodat het formulier
         // en de website weten hoe ze het moeten tonen.
-        prijs: form.prijsExclBtw ? metBtw(Number(form.prijs)) : Number(form.prijs),
-        km: Number(form.km),
-        bouwjaar: Number(form.bouwjaar),
+        prijs: form.prijsExclBtw ? metBtw(Number(form.prijs) || 0) : Number(form.prijs) || 0,
+        km: Number(form.km) || 0,
+        bouwjaar: Number(form.bouwjaar) || 0,
         fotos: fotoUrls,
         opties: opties.filter((o) => o.items.length > 0),
         // Bewerken: behoud identiteit + standtijd van de bestaande auto.
@@ -603,6 +611,26 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
         )}
 
         {/* ── KENTEKEN ── */}
+        {/* Demo-auto: staat alvast op de site met "Binnenkort", prijs/km/foto's volgen later. */}
+        <label
+          className="flex items-start gap-3 p-4 cursor-pointer"
+          style={{
+            backgroundColor: form.demo ? "#eef2ff" : "#ffffff",
+            border: `1px solid ${form.demo ? "#001337" : "rgba(0,19,55,0.12)"}`,
+            borderRadius: "var(--radius-card, 14px)",
+            fontFamily: "var(--font-inter)",
+          }}
+        >
+          <input type="checkbox" className="mt-1" checked={form.demo} onChange={(e) => set("demo", e.target.checked)} />
+          <span>
+            <span className="block text-sm font-semibold" style={{ color: "#001337" }}>Demo-auto — komt binnenkort binnen</span>
+            <span className="block text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.55)" }}>
+              Alleen kenteken (merk + model) is nodig. Prijs en kilometerstand mag je leeg laten: de website toont dan
+              &quot;Binnenkort&quot; en &quot;Prijs volgt&quot;. Gebruik bij Foto&apos;s de &quot;Foto&apos;s volgen&quot;-afbeelding. Zet het vinkje uit zodra alles compleet is.
+            </span>
+          </span>
+        </label>
+
         <Sectie titel="Kenteken opzoeken">
           <div className="flex gap-3">
             <input
