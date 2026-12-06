@@ -75,16 +75,7 @@ export async function maakDemoFoto(o: { merk: string; model: string; bodytype: s
   const aw = auto.width * s, ah = auto.height * s;
   const ax = (W - aw) / 2, ay = VLOER - ah;
 
-  // Zachte schaduw onder de auto.
-  g.save();
-  g.filter = "blur(18px)";
-  g.fillStyle = "rgba(0,19,55,0.3)";
-  g.beginPath();
-  g.ellipse(W / 2, VLOER - 2, aw * 0.5, 14, 0, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-
-  // Auto als marineblauw silhouet + vage spiegeling.
+  // Auto als marineblauw silhouet — bewust zonder schaduw of spiegeling.
   const l = document.createElement("canvas");
   l.width = W;
   l.height = H;
@@ -93,12 +84,6 @@ export async function maakDemoFoto(o: { merk: string; model: string; bodytype: s
   lg.globalCompositeOperation = "source-in";
   lg.fillStyle = NAVY;
   lg.fillRect(0, 0, W, H);
-  g.save();
-  g.translate(0, 2 * VLOER);
-  g.scale(1, -1);
-  g.globalAlpha = 0.07;
-  g.drawImage(l, 0, 0);
-  g.restore();
   g.drawImage(l, 0, 0);
 
   // Balk boven met wit logo.
