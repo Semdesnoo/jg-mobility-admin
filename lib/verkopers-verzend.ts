@@ -68,17 +68,20 @@ function base64Mime(s: string): string {
  * tonen. Beide dragen dezelfde inhoud; alleen zo komt het logo mee én blijft de
  * mail leesbaar als HTML geweigerd wordt.
  */
-function bouwBericht(opts: {
+export function bouwBericht(opts: {
   aan: string;
   onderwerp: string;
   bericht: string;
   handtekeningHtml: string;
-  afmeldregel: string;
+  /** Alleen voor berichten waar de ontvanger niet zelf om vroeg. */
+  afmeldregel?: string;
+  /** Extra mailheaders, bijvoorbeeld om in hetzelfde gesprek te antwoorden. */
+  headers?: string[];
 }): { raw: string; tekstversie: string } {
   const grens = `jgm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
   const handtekeningTekst = opts.handtekeningHtml ? naarTekst(opts.handtekeningHtml) : "";
-  const tekstversie = [opts.bericht, handtekeningTekst, `—\n${opts.afmeldregel}`]
+  const tekstversie = [opts.bericht, handtekeningTekst, opts.afmeldregel && `—\n${opts.afmeldregel}`]
     .filter(Boolean)
     .join("\n\n");
 
@@ -86,14 +89,17 @@ function bouwBericht(opts: {
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1a1a1a;line-height:1.6;">`,
     naarHtml(opts.bericht),
     opts.handtekeningHtml ? `<br><br>${opts.handtekeningHtml}` : "",
-    `<br><br><hr style="border:none;border-top:1px solid #dddddd;margin:16px 0;">`,
-    `<div style="font-size:11px;color:#888888;line-height:1.5;">${naarHtml(opts.afmeldregel)}</div>`,
+    opts.afmeldregel
+      ? `<br><br><hr style="border:none;border-top:1px solid #dddddd;margin:16px 0;">` +
+        `<div style="font-size:11px;color:#888888;line-height:1.5;">${naarHtml(opts.afmeldregel)}</div>`
+      : "",
     `</div>`,
   ].join("");
 
   const raw = [
     `To: ${opts.aan}`,
     `Subject: ${codeerOnderwerp(opts.onderwerp)}`,
+    ...(opts.headers ?? []),
     "MIME-Version: 1.0",
     `Content-Type: multipart/alternative; boundary="${grens}"`,
     "",

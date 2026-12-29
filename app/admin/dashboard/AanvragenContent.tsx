@@ -16,6 +16,7 @@ import {
 import { useAiTaak } from "./AiTaken";
 import { useDialoog } from "./Dialoog";
 import Dropdown, { autoOptie } from "./Dropdown";
+import AutoAntwoord from "./AutoAntwoord";
 
 /**
  * Dagoverzicht van aanvragen.
@@ -351,6 +352,7 @@ export default function AanvragenContent({
   return (
     <div className="px-4 md:px-6 py-4 md:py-5 w-full">
       {fout && <div className="mb-4"><Foutmelding>{fout}</Foutmelding></div>}
+      <AutoAntwoord onNieuw={herlaad} />
 
       {/* Eén balk in plaats van losse chips van verschillende breedte.
           Geen vaste hoogte op de velden: die botst met de padding van het standaardveld
