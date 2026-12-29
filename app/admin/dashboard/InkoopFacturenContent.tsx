@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useScrollNaar } from "@/lib/use-scroll-naar";
-import { Plus, Upload, Sparkles, Trash2, AlertTriangle, Check, Wallet, Mail, FileText, Paperclip } from "lucide-react";
+import { Plus, Upload, Sparkles, Trash2, AlertTriangle, Check, Search, Mail, FileText, Paperclip } from "lucide-react";
 import InkoopFacturenOverzicht from "./InkoopFacturenOverzicht";
 import Dropdown from "./Dropdown";
 import { useDialoog } from "./Dialoog";
@@ -15,6 +15,13 @@ type InkoopFactuur = {
   status: "open" | "betaald"; betaald_op: string | null;
   bron: "handmatig" | "ai" | "email"; gmail_afzender: string;
   gmail_message_id: string | null; dagenOver: number | null;
+};
+
+/** Een mail die de scan bekeek, met wat ermee gebeurde. */
+type Mail = {
+  id: string; onderwerp: string; afzender: string; datum: string; uitslag: string;
+  controleren: boolean; facturen: number; open: number;
+  voorstel: Partial<InkoopFactuur>[];
 };
 
 /** Een bijlage uit de bron-e-mail (meestal de factuur-PDF van de leverancier). */
@@ -37,12 +44,17 @@ const GROEN = "#15803d";
 const AMBER = "#b45309";
 
 const euro = (n: number) => `€${n.toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dagMaand = (datum: string) => {
+  const d = new Date(datum);
+  return isNaN(d.getTime()) ? datum : d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
+};
 const euroKort = (n: number) => `€${Math.round(n).toLocaleString("nl-NL")}`;
 
 const leegFormulier = () => ({
   leverancier: "", factuurnummer: "", datum: new Date().toISOString().slice(0, 10),
   vervaldatum: "", bedrag_incl: "", btw_bedrag: "", btw_tarief: "21",
-  omschrijving: "", categorie: "Overig", bron: "handmatig" as "handmatig" | "ai",
+  omschrijving: "", categorie: "Overig", bron: "handmatig" as InkoopFactuur["bron"],
+  gmail_message_id: null as string | null, gmail_afzender: "",
 });
 
 const veldStijl: React.CSSProperties = {
@@ -51,10 +63,12 @@ const veldStijl: React.CSSProperties = {
 };
 const labelStijl: React.CSSProperties = { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" };
 
-export default function InkoopFacturenContent() {
-  const { vraag } = useDialoog();
+export default function InkoopFacturenContent({ onGewijzigd }: { onGewijzigd?: () => void }) {
+  const { vraag, melden } = useDialoog();
   const [data, setData] = useState<Overzicht | null>(null);
-  const [weergave, setWeergave] = useState<"facturen" | "overzicht">("facturen");
+  const [weergave, setWeergave] = useState<"open" | "betaald" | "mail" | "overzicht">("open");
+  const [mails, setMails] = useState<Mail[]>([]);
+  const [zoek, setZoek] = useState("");
   const [laden, setLaden] = useState(true);
   const [toonForm, setToonForm] = useState(false);
   const [form, setForm] = useState(leegFormulier);
@@ -87,12 +101,14 @@ export default function InkoopFacturenContent() {
   const laad = useCallback(async (stil = false) => {
     if (!stil) setLaden(true);
     try {
-      const r = await fetch("/api/admin/inkoopfacturen");
+      const [r, m] = await Promise.all([fetch("/api/admin/inkoopfacturen"), fetch("/api/admin/inkoopfacturen/mails")]);
       if (r.ok) setData(await r.json());
+      if (m.ok) setMails((await m.json()).mails ?? []);
+      onGewijzigd?.();
     } finally {
       if (!stil) setLaden(false);
     }
-  }, []);
+  }, [onGewijzigd]);
 
   useEffect(() => { laad(); }, [laad]);
 
@@ -134,7 +150,10 @@ export default function InkoopFacturenContent() {
         btw_tarief: uit.btw_tarief != null ? String(uit.btw_tarief) : "21",
         omschrijving: uit.omschrijving ?? "",
         categorie: uit.categorie ?? "Overig",
-        bron: "ai",
+        // Kwam het formulier uit een mail, dan blijft die koppeling staan.
+        bron: form.gmail_message_id ? "email" : "ai",
+        gmail_message_id: form.gmail_message_id,
+        gmail_afzender: form.gmail_afzender,
       });
       setOnzeker(Array.isArray(uit.onzeker) ? uit.onzeker : []);
       setToonForm(true);
@@ -160,7 +179,6 @@ export default function InkoopFacturenContent() {
     const alleToegevoegd: { leverancier: string; bedrag: number; vervaldatum: string; onzeker: string[] }[] = [];
     const alleOvergeslagen: { onderwerp: string; reden: string }[] = [];
     let bekeken = 0;
-    let ietsGeboekt = false;
 
     try {
       // Harde bovengrens als vangnet: 80 rondes × 4 mails = 320, ruim boven een
@@ -178,8 +196,7 @@ export default function InkoopFacturenContent() {
 
         alleToegevoegd.push(...(uit.toegevoegd ?? []));
         alleOvergeslagen.push(...(uit.overgeslagen ?? []));
-        bekeken += (uit.toegevoegd?.length ?? 0) + (uit.overgeslagen?.length ?? 0);
-        if ((uit.verwerkt ?? 0) > 0) ietsGeboekt = true;
+        bekeken += uit.bekeken ?? 0;
 
         const resterend = uit.resterend ?? 0;
         setScanVoortgang({ bekeken, resterend });
@@ -194,8 +211,7 @@ export default function InkoopFacturenContent() {
 
         // Niets meer te doen, of deze ronde bekeek niets meer (geen voortgang):
         // dan zijn we klaar.
-        const bekekenDezeRonde = (uit.toegevoegd?.length ?? 0) + (uit.overgeslagen?.length ?? 0);
-        if (resterend <= 0 || bekekenDezeRonde === 0) break;
+        if (resterend <= 0 || !uit.bekeken) break;
       }
 
       setScanUitslag({
@@ -205,7 +221,7 @@ export default function InkoopFacturenContent() {
         resterend: 0,
         klaar: true,
       });
-      if (ietsGeboekt) await laad();
+      await laad(true);
     } catch (e) {
       setScanUitslag({ error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -218,7 +234,7 @@ export default function InkoopFacturenContent() {
     if (!form.leverancier.trim() || !form.bedrag_incl) return;
     setBezig(true);
     try {
-      await fetch("/api/admin/inkoopfacturen", {
+      const r = await fetch("/api/admin/inkoopfacturen", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,10 +244,13 @@ export default function InkoopFacturenContent() {
           btw_tarief: parseFloat(form.btw_tarief) || 0,
         }),
       });
+      if (!r.ok) throw new Error();
       setForm(leegFormulier());
       setOnzeker([]);
       setToonForm(false);
       await laad();
+    } catch {
+      await melden({ titel: "Opslaan is niet gelukt", tekst: "Je invoer staat er nog. Probeer het zo opnieuw." });
     } finally {
       setBezig(false);
     }
@@ -280,48 +299,51 @@ export default function InkoopFacturenContent() {
     });
 
     try {
-      await fetch(`/api/admin/inkoopfacturen/${f.id}`, {
+      const r = await fetch(`/api/admin/inkoopfacturen/${f.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-    } finally {
+      if (!r.ok) throw new Error();
       await laad(true);
+    } catch {
+      // Eerst de echte stand terug op het scherm, dan pas de melding eroverheen.
+      await laad(true);
+      await melden({ titel: "Niet opgeslagen", tekst: `${f.leverancier || "De factuur"} staat nog op ${f.status === "open" ? "openstaand" : "betaald"}. Probeer het zo opnieuw.` });
     }
   };
 
-  // ── Meerdere tegelijk ────────────────────────────────────────────
-  const [selectie, setSelectie] = useState<Set<string>>(new Set());
-  const [bulkBezig, setBulkBezig] = useState(false);
-
-  const wisselSelectie = (id: string) =>
-    setSelectie((prev) => {
-      const n = new Set(prev);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
+  /** Zet een mail alsnog om: het formulier opent met wat de scan al las. */
+  const tochFactuur = (m: Mail) => {
+    const v = m.voorstel[0] ?? {};
+    setForm({
+      ...leegFormulier(),
+      leverancier: v.leverancier ?? m.afzender.replace(/<.*>/, "").replace(/"/g, "").trim(),
+      factuurnummer: v.factuurnummer ?? "",
+      datum: v.datum || m.datum.slice(0, 10),
+      vervaldatum: v.vervaldatum ?? "",
+      bedrag_incl: v.bedrag_incl ? String(v.bedrag_incl) : "",
+      btw_bedrag: v.btw_bedrag ? String(v.btw_bedrag) : "",
+      btw_tarief: v.btw_tarief != null ? String(v.btw_tarief) : "21",
+      omschrijving: v.omschrijving ?? m.onderwerp,
+      categorie: v.categorie ?? "Overig",
+      bron: "email",
+      gmail_message_id: m.id,
+      gmail_afzender: m.afzender,
     });
+    setOnzeker([]);
+    setBestand(null);
+    setToonForm(true);
+  };
 
-  /** Zet de status van alle geselecteerde facturen in één handeling. De
-   *  bestaande route werkt per factuur; die roepen we parallel aan. */
-  const bulkStatus = async (status: "open" | "betaald") => {
-    if (selectie.size === 0) return;
-    setBulkBezig(true);
-    try {
-      await Promise.all(
-        [...selectie].map((id) =>
-          fetch(`/api/admin/inkoopfacturen/${id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status }),
-          })
-        )
-      );
-      setSelectie(new Set());
-      await laad();
-    } finally {
-      setBulkBezig(false);
-    }
+  const slaMailOver = async (m: Mail) => {
+    const r = await fetch("/api/admin/inkoopfacturen/mails", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: m.id }),
+    }).catch(() => null);
+    if (!r?.ok) await melden({ titel: "Overslaan is niet gelukt", tekst: "Probeer het zo opnieuw." });
+    await laad(true);
   };
 
   const verwijder = async (f: InkoopFactuur) => {
@@ -374,19 +396,162 @@ export default function InkoopFacturenContent() {
     `&attachmentId=${encodeURIComponent(b.attachmentId)}` +
     `&mimeType=${encodeURIComponent(b.mimeType)}&name=${encodeURIComponent(b.filename)}`;
 
-  const invoer = (veld: keyof ReturnType<typeof leegFormulier>) => ({
+  const invoer = (veld: Exclude<keyof ReturnType<typeof leegFormulier>, "gmail_message_id">) => ({
     value: form[veld] as string,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setForm((p) => ({ ...p, [veld]: e.target.value })),
   });
 
+  // ── Lijsten ──────────────────────────────────────────────────────
+  const term = zoek.trim().toLowerCase();
+  const past = (...velden: string[]) => velden.join(" ").toLowerCase().includes(term);
+  const gevonden = (data?.facturen ?? []).filter((f) =>
+    past(f.leverancier, f.factuurnummer, f.omschrijving, f.categorie, f.bedrag_incl.toFixed(2).replace(".", ","), f.bedrag_incl.toFixed(2))
+  );
+  const openstaand = gevonden.filter((f) => f.status === "open");
+  const betaald = gevonden.filter((f) => f.status === "betaald");
+  const gevondenMails = mails
+    .filter((m) => past(m.onderwerp, m.afzender, m.uitslag))
+    .sort((a, b) => Number(b.controleren) - Number(a.controleren));
+  const teControleren = mails.filter((m) => m.controleren).length;
+  // dagenOver is positief zodra de vervaldatum voorbij is.
+  const groepen: [string, InkoopFactuur[]][] = [
+    ["Te laat", openstaand.filter((f) => f.dagenOver !== null && f.dagenOver > 0)],
+    ["Komende 7 dagen", openstaand.filter((f) => f.dagenOver !== null && f.dagenOver <= 0 && f.dagenOver >= -7)],
+    ["Later of zonder vervaldatum", openstaand.filter((f) => f.dagenOver === null || f.dagenOver < -7)],
+  ];
+
+  const leeg = (tekst: string) => (
+    <p className="py-12 text-sm text-center" style={{ color: "rgba(0,19,55,0.62)" }}>{term ? "Niets gevonden." : tekst}</p>
+  );
+  const label = (tekst: string, kleur: string, vlak: string) => (
+    <span className="px-2.5 py-1 text-xs font-semibold whitespace-nowrap flex-shrink-0" style={{ borderRadius: 999, color: kleur, backgroundColor: vlak }}>{tekst}</span>
+  );
+  const termijn = (f: InkoopFactuur) => {
+    const d = f.dagenOver;
+    if (f.status === "betaald") return label(f.betaald_op ? `Betaald ${dagMaand(f.betaald_op)}` : "Betaald", GROEN, "#dff3e8");
+    if (d === null) return label("Geen vervaldatum", "#1d4ed8", "#e5ecfd");
+    if (d > 0) return label(`${d} ${d === 1 ? "dag" : "dagen"} te laat`, ROOD, "#fde8e6");
+    if (d >= -7) return label(d === 0 ? "Vervalt vandaag" : `Nog ${-d} ${d === -1 ? "dag" : "dagen"}`, "#8f4c00", "#fdefd9");
+    return label(`Voor ${dagMaand(f.vervaldatum)}`, "#001337", "#e8eef9");
+  };
+
+  const factuurRij = (f: InkoopFactuur) => {
+    const isBetaald = f.status === "betaald";
+    return (
+      <div key={f.id} className="px-2 md:px-3 py-3 flex items-center gap-x-3 gap-y-2 flex-wrap" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)" }}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isBetaald}
+          aria-label={`${f.leverancier || "Factuur"} betaald`}
+          onClick={() => zetStatus(f, isBetaald ? "open" : "betaald")}
+          className="flex items-center justify-center flex-shrink-0"
+          style={{ width: 44, height: 44, margin: "-6px 0 -6px -6px" }}
+        >
+          <span className="flex items-center justify-center" style={{ width: 26, height: 26, borderRadius: 8, border: `1.5px solid ${isBetaald ? GROEN : "#7c89a3"}`, backgroundColor: isBetaald ? GROEN : "#ffffff" }}>
+            {isBetaald && <Check size={16} strokeWidth={3} color="#ffffff" />}
+          </span>
+        </button>
+        <div className="min-w-0 flex-1 basis-[55%] md:basis-0">
+          <p className="text-sm font-semibold truncate" style={{ color: "#001337" }}>{f.leverancier || "Onbekende leverancier"}</p>
+          <p className="text-[13px] truncate" style={{ color: "rgba(0,19,55,0.62)" }}>
+            {[f.omschrijving, f.factuurnummer, f.categorie].filter(Boolean).join(", ")}
+          </p>
+        </div>
+        {termijn(f)}
+        <div className="text-right flex-shrink-0 ml-auto md:min-w-[110px]">
+          <p className="text-[15px] font-semibold" style={{ color: "#001337" }}>{euro(f.bedrag_incl)}</p>
+          <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)" }}>{f.btw_bedrag > 0 ? `${euro(f.btw_bedrag)} btw` : "geen btw"}</p>
+        </div>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {f.gmail_message_id && (
+            <button type="button" onClick={() => openBijlagen(f)} aria-expanded={bijlageOpen.has(f.id)} className="flex items-center gap-1.5 px-3 py-2 text-[13px] font-semibold" style={{ backgroundColor: "#e8eef9", color: "#001337" }}>
+              <Paperclip size={14} /> Bekijk
+            </button>
+          )}
+          <button type="button" onClick={() => verwijder(f)} aria-label="Verwijderen" className="flex items-center justify-center" style={{ width: 38, height: 38, border: "1px solid rgba(185,28,28,0.25)", color: ROOD }}>
+            <Trash2 size={15} />
+          </button>
+        </div>
+        {/* Uitklap: de originele factuur-bijlage(n) uit de e-mail. w-full
+            zodat het onder de regel valt (de regel is flex-wrap). */}
+        {f.gmail_message_id && bijlageOpen.has(f.id) && (
+          <div className="w-full mt-1.5 sm:pl-8">
+            {(() => {
+              const st = bijlageState[f.id];
+              if (!st || st.status === "laden") {
+                return (
+                  <p className="text-[11px] flex items-center gap-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
+                    <span className="inline-block w-3 h-3 rounded-full border border-current border-t-transparent animate-spin" />
+                    Bijlagen laden…
+                  </p>
+                );
+              }
+              if (st.status === "fout") {
+                return <p className="text-[11px]" style={{ color: ROOD, fontFamily: "var(--font-inter)" }}>Kon de bijlagen niet ophalen — is Gmail nog gekoppeld?</p>;
+              }
+              if (st.status === "leeg") {
+                return <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen bijlage in deze e-mail — de factuur stond vermoedelijk in de tekst van de mail zelf.</p>;
+              }
+              return (
+                <div className="flex flex-col gap-1.5">
+                  {st.items.map((b) => (
+                    <a
+                      key={b.attachmentId}
+                      href={bijlageUrl(f.gmail_message_id!, b)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold transition-all hover:opacity-80 w-fit max-w-full"
+                      style={{ border: "1px solid rgba(29,78,216,0.25)", color: "#1d4ed8", backgroundColor: "rgba(29,78,216,0.04)", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control, 10px)" }}
+                    >
+                      <FileText size={13} style={{ flexShrink: 0 }} />
+                      <span className="truncate">{b.filename}</span>
+                      {b.size > 0 && <span style={{ color: "rgba(0,19,55,0.62)" }}>· {(b.size / 1024).toFixed(0)} kB</span>}
+                    </a>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const mailRij = (m: Mail) => (
+    <div key={m.id} className="px-2 md:px-3 py-3 flex items-center gap-x-3 gap-y-2 flex-wrap" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)" }}>
+      <span className="text-[13px] flex-shrink-0" style={{ width: 52, color: "rgba(0,19,55,0.62)" }}>{dagMaand(m.datum)}</span>
+      <div className="min-w-0 flex-1 basis-[60%] md:basis-0">
+        <p className="text-sm font-semibold truncate" style={{ color: "#001337" }}>{m.onderwerp || "Zonder onderwerp"}</p>
+        <p className="text-[13px]" style={{ color: "rgba(0,19,55,0.62)" }}>
+          {[m.afzender.replace(/<.*>/, "").replace(/"/g, "").trim(), m.uitslag === "geboekt" ? "" : m.uitslag].filter(Boolean).join(", ")}
+        </p>
+      </div>
+      {m.controleren
+        ? label("Controleren", "#8f4c00", "#fdefd9")
+        : m.facturen > 0
+          ? m.open > 0 ? label("Te betalen", "#1d4ed8", "#e5ecfd") : label("Betaald", GROEN, "#dff3e8")
+          : label(m.uitslag === "geboekt" ? "Uit de lijst verwijderd" : "Geen factuur", "#001337", "#e8eef9")}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noopener noreferrer" className="px-3 py-2 text-[13px] font-semibold" style={{ color: "#1d4ed8" }}>Open mail</a>
+        {(m.controleren || m.facturen === 0) && (
+          <button type="button" onClick={() => tochFactuur(m)} className="px-3 py-2 text-[13px] font-semibold" style={{ backgroundColor: m.controleren ? "#001337" : "#e8eef9", color: m.controleren ? "#ffffff" : "#001337" }}>Toch factuur</button>
+        )}
+        {m.controleren && (
+          <button type="button" onClick={() => slaMailOver(m)} className="px-3 py-2 text-[13px] font-semibold" style={{ backgroundColor: "#e8eef9", color: "#001337" }}>Overslaan</button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div>
       <div className="px-4 md:px-8 py-4 md:py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sticky top-0 z-10" style={{ backgroundColor: "#ffffff", borderBottom: "1px solid rgba(0,19,55,0.08)", borderRadius: "var(--radius-card, 14px)" }}>
         <div>
-          <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Inkoopfacturen</h2>
+          <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Te betalen</h2>
           <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-            Wat jij nog moet betalen — handmatig invoeren of laten uitlezen
+            Alles wat via de mail binnenkomt. Vink af wat je hebt betaald.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
@@ -413,25 +578,26 @@ export default function InkoopFacturenContent() {
         </div>
       </div>
 
-      {/* ── Schakelaar: de lijst zelf, of het overzicht per maand en kwartaal ── */}
-      <div className="px-4 md:px-8 pt-4 flex items-center gap-1.5">
+      <div className="px-4 md:px-8 pt-4 flex items-center gap-1.5 overflow-x-auto">
         {([
-          ["facturen", "Facturen"],
-          ["overzicht", "Maand & kwartaal"],
-        ] as const).map(([id, label]) => (
+          ["open", "Te betalen", data?.openAantal],
+          ["betaald", "Betaald", data?.facturen.filter((f) => f.status === "betaald").length],
+          ["mail", "Alles uit de mail", mails.length],
+          ["overzicht", "Maand & kwartaal", undefined],
+        ] as const).map(([id, label, aantal]) => (
           <button
             key={id}
             type="button"
             onClick={() => setWeergave(id)}
-            className="px-3.5 py-2 text-xs font-semibold transition-all hover:opacity-80"
+            className="px-4 py-2 text-[13px] font-semibold whitespace-nowrap transition-all hover:opacity-80"
             style={{
               fontFamily: "var(--font-inter)",
-              color: weergave === id ? "#ffffff" : "rgba(0,19,55,0.55)",
-              backgroundColor: weergave === id ? "#001337" : "transparent",
+              color: weergave === id ? "#ffffff" : "#001337",
+              backgroundColor: weergave === id ? "#001337" : "#ffffff",
               border: `1px solid ${weergave === id ? "#001337" : "rgba(0,19,55,0.15)"}`,
             }}
           >
-            {label}
+            {label}{aantal !== undefined && <span style={{ opacity: 0.65 }}> {aantal}</span>}
           </button>
         ))}
       </div>
@@ -446,25 +612,25 @@ export default function InkoopFacturenContent() {
         {/* ── Bovenaan: wat moet je nog betalen ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-1 p-6" style={{ backgroundColor: "#001337", borderRadius: "var(--radius-card, 14px)" }}>
-            <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "rgba(255,255,255,0.5)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "rgba(255,255,255,0.75)", fontFamily: "var(--font-inter)" }}>
               Nog te betalen
             </p>
             <p className="text-4xl font-bold leading-none text-white" style={{ fontFamily: "var(--font-playfair)" }}>
               {euroKort(data?.openTotaal ?? 0)}
             </p>
-            <p className="text-[11px] mt-2" style={{ color: "rgba(255,255,255,0.45)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-[11px] mt-2" style={{ color: "rgba(255,255,255,0.75)", fontFamily: "var(--font-inter)" }}>
               {data?.openAantal ?? 0} openstaande factu{(data?.openAantal ?? 0) === 1 ? "ur" : "ren"}
             </p>
           </div>
-          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x overflow-hidden" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", boxShadow: "0 1px 3px rgba(0,19,55,0.05)", borderRadius: "var(--radius-card, 14px)" }}>
+          <div className="lg:col-span-2 grid grid-cols-3 overflow-hidden" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", boxShadow: "0 1px 3px rgba(0,19,55,0.05)", borderRadius: "var(--radius-card, 14px)" }}>
             {[
               { label: "Te laat", waarde: euroKort(data?.teLaatTotaal ?? 0), sub: `${data?.teLaatAantal ?? 0} over de vervaldatum`, kleur: (data?.teLaatAantal ?? 0) > 0 ? ROOD : "#001337" },
               { label: "Vervalt deze week", waarde: String(data?.binnenkortAantal ?? 0), sub: "binnen 7 dagen", kleur: "#001337" },
               { label: "Voorbelasting", waarde: euroKort(data?.voorbelasting ?? 0), sub: "BTW terug te vorderen", kleur: "#001337" },
             ].map((c) => (
-              <div key={c.label} className="px-5 py-4">
+              <div key={c.label} className="px-3 md:px-5 py-4">
                 <p className="text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={labelStijl}>{c.label}</p>
-                <p className="text-2xl font-bold leading-none" style={{ fontFamily: "var(--font-playfair)", color: c.kleur }}>{c.waarde}</p>
+                <p className="text-xl md:text-2xl font-bold leading-none" style={{ fontFamily: "var(--font-playfair)", color: c.kleur }}>{c.waarde}</p>
                 <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{c.sub}</p>
               </div>
             ))}
@@ -508,9 +674,9 @@ export default function InkoopFacturenContent() {
               )}
 
               {(scanUitslag.overgeslagen ?? []).length > 0 && (
-                <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
-                  Overgeslagen: {(scanUitslag.overgeslagen ?? []).map((o) => `${o.onderwerp || "zonder onderwerp"} (${o.reden})`).join(" · ")}
-                </p>
+                <button type="button" onClick={() => setWeergave("mail")} className="text-[13px] font-semibold mt-2" style={{ color: "#1d4ed8" }}>
+                  {scanUitslag.overgeslagen!.length} mails niet geboekt, bekijk waarom
+                </button>
               )}
             </div>
           )
@@ -678,276 +844,41 @@ export default function InkoopFacturenContent() {
           </div>
         )}
 
-        {/* ── Urgentiemelding: facturen die binnen 3 dagen vervallen ── */}
-        {(() => {
-          const urgent = (data?.facturen ?? []).filter(
-            (f) => f.status === "open" && f.dagenOver !== null && f.dagenOver <= 0 && f.dagenOver >= -3
-          );
-          if (urgent.length === 0) return null;
-          const totaal = urgent.reduce((s, f) => s + f.bedrag_incl, 0);
-          return (
-            <div className="flex items-start gap-3 px-4 py-3.5" style={{ backgroundColor: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "var(--radius-control, 10px)" }}>
-              <AlertTriangle size={17} style={{ color: ROOD, flexShrink: 0, marginTop: 1 }} strokeWidth={2.5} />
-              <div className="min-w-0">
-                <p className="text-[12px] font-bold" style={{ color: ROOD, fontFamily: "var(--font-inter)" }}>
-                  {urgent.length} factu{urgent.length === 1 ? "ur vervalt" : "ren vervallen"} binnen 3 dagen — samen {euro(totaal)}
-                </p>
-                <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.6)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
-                  {urgent
-                    .slice()
-                    .sort((a, b) => (a.dagenOver ?? 0) - (b.dagenOver ?? 0)) // meest urgent eerst (vandaag → +3)
-                    .map((f) => {
-                      const rest = -(f.dagenOver ?? 0);
-                      const wanneer = rest === 0 ? "vandaag" : rest === 1 ? "morgen" : `over ${rest} dagen`;
-                      return `${f.leverancier || "onbekend"} (${euro(f.bedrag_incl)}) — ${wanneer}`;
-                    })
-                    .join(" · ")}
-                </p>
-              </div>
-            </div>
-          );
-        })()}
+        {/* ── Mails waar de scan over twijfelt ── */}
+        {weergave !== "mail" && teControleren > 0 && (
+          <button type="button" onClick={() => setWeergave("mail")} className="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold" style={{ backgroundColor: "#fdefd9", color: "#8f4c00" }}>
+            <Mail size={16} style={{ flexShrink: 0 }} />
+            {teControleren === 1 ? "1 mail is misschien een factuur" : `${teControleren} mails zijn misschien een factuur`}. Bekijk ze
+          </button>
+        )}
 
-        {/* ── Lijst ── */}
-        <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", boxShadow: "0 1px 3px rgba(0,19,55,0.05)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
+        <div className="p-3 md:p-4" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
+          <label className="flex items-center gap-2.5 px-4 mb-3" style={{ height: 44, borderRadius: 999, backgroundColor: "#f1f4fa" }}>
+            <Search size={16} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
+            <input value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Leverancier, nummer, omschrijving of bedrag" aria-label="Zoek factuur" className="flex-1 min-w-0 text-sm outline-none bg-transparent" style={{ color: "#001337" }} />
+          </label>
+
           {laden ? (
-            <div className="flex items-center justify-center py-16">
+            <div className="flex items-center justify-center py-16" role="status" aria-label="Laden">
               <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(0,19,55,0.1)", borderTopColor: "#001337" }} />
             </div>
-          ) : !data || data.facturen.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16" style={{ borderRadius: "var(--radius-card, 14px)" }}>
-              <Wallet size={28} style={{ color: "rgba(0,19,55,0.12)" }} />
-              <p className="text-sm font-bold mt-3" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Nog geen inkoopfacturen</p>
-              <p className="text-[11px] mt-1 text-center max-w-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.65 }}>
-                Voeg er handmatig één toe, of upload een PDF of foto en laat de bedragen uitlezen.
-              </p>
-            </div>
+          ) : !data ? (
+            <p className="py-12 text-sm text-center" style={{ color: ROOD }}>De facturen konden niet worden geladen. Ververs de pagina.</p>
+          ) : weergave === "mail" ? (
+            gevondenMails.length === 0 ? leeg("Nog geen mails gescand. Klik op Scan e-mail.") : gevondenMails.map(mailRij)
+          ) : weergave === "betaald" ? (
+            betaald.length === 0 ? leeg("Nog niets afgevinkt.") : betaald.map(factuurRij)
+          ) : openstaand.length === 0 ? (
+            leeg("Alles is betaald.")
           ) : (
-            <>
-            {/* Selectiebalk: alles aan/uit + bulkacties zodra er iets aan staat */}
-            {(() => {
-              const alleIds = data.facturen.map((f) => f.id);
-              const allesAan = alleIds.length > 0 && alleIds.every((id) => selectie.has(id));
-              const somSelectie = data.facturen
-                .filter((f) => selectie.has(f.id))
-                .reduce((t, f) => t + f.bedrag_incl, 0);
-              return (
-                <div
-                  className="px-5 py-2.5 flex items-center gap-3 flex-wrap sticky top-0 z-[1]"
-                  style={{ borderBottom: "1px solid rgba(0,19,55,0.08)", backgroundColor: "#f8fafc", borderRadius: "var(--radius-control, 10px) 10px 0 0" }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectie(allesAan ? new Set() : new Set(alleIds))}
-                    className="flex items-center justify-center flex-shrink-0 transition-all"
-                    aria-label={allesAan ? "Selectie wissen" : "Alles selecteren"}
-                    style={{
-                      width: 18, height: 18,
-                      border: `1.5px solid ${allesAan ? "#001337" : "rgba(0,19,55,0.3)"}`,
-                      backgroundColor: allesAan ? "#001337" : "#ffffff",
-                    }}
-                  >
-                    {allesAan && <Check size={12} style={{ color: "#ffffff" }} strokeWidth={3} />}
-                  </button>
-                  {selectie.size === 0 ? (
-                    <span className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                      Selecteer facturen om ze in één keer op betaald te zetten
-                    </span>
-                  ) : (
-                    <>
-                      <span className="text-[12px] font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-                        {selectie.size} geselecteerd · {euro(somSelectie)}
-                      </span>
-                      <div className="flex items-center gap-2 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => bulkStatus("betaald")}
-                          disabled={bulkBezig}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase transition-all hover:opacity-85 disabled:opacity-50"
-                          style={{ backgroundColor: GROEN, color: "#ffffff", fontFamily: "var(--font-inter)" }}
-                        >
-                          <Check size={12} /> {bulkBezig ? "Bezig…" : "Markeer betaald"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => bulkStatus("open")}
-                          disabled={bulkBezig}
-                          className="px-3 py-1.5 text-[11px] font-bold uppercase transition-all hover:opacity-80 disabled:opacity-50"
-                          style={{ border: `1px solid ${AMBER}`, color: AMBER, fontFamily: "var(--font-inter)" }}
-                        >
-                          Op openstaand
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSelectie(new Set())}
-                          className="text-[11px] transition-all hover:opacity-70"
-                          style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
-                        >
-                          wissen
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })()}
-            {data.facturen.map((f) => {
-              const teLaat = f.status === "open" && (f.dagenOver ?? -1) > 0;
-              // Bijna te laat: vervalt vandaag of binnen 3 dagen en nog niet betaald.
-              // dagenOver is negatief als de vervaldatum nog moet komen (−3 = over 3 dagen).
-              const d = f.dagenOver;
-              const bijnaTeLaat = f.status === "open" && d !== null && d <= 0 && d >= -3;
-              const restDagen = d !== null ? -d : 0; // 0 = vandaag, 3 = over 3 dagen
-              const gekozen = selectie.has(f.id);
-              return (
-                <div key={f.id} className="px-5 py-3 flex items-center gap-4 flex-wrap" style={{ borderBottom: "1px solid rgba(0,19,55,0.05)", borderRadius: "var(--radius-control, 10px)", margin: "2px 6px", opacity: f.status === "betaald" ? 0.6 : 1, backgroundColor: gekozen ? "#eef4ff" : undefined }}>
-                  <button
-                    type="button"
-                    onClick={() => wisselSelectie(f.id)}
-                    className="flex items-center justify-center flex-shrink-0 transition-all"
-                    aria-label={gekozen ? "Deselecteren" : "Selecteren"}
-                    style={{
-                      width: 18, height: 18,
-                      border: `1.5px solid ${gekozen ? "#001337" : "rgba(0,19,55,0.25)"}`,
-                      backgroundColor: gekozen ? "#001337" : "#ffffff",
-                    }}
-                  >
-                    {gekozen && <Check size={12} style={{ color: "#ffffff" }} strokeWidth={3} />}
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold truncate flex items-center gap-2" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-                      {f.leverancier || "Onbekende leverancier"}
-                      {f.bron === "ai" && <Sparkles size={11} style={{ color: "#1d4ed8" }} />}
-                      {f.bron === "email" && <Mail size={11} style={{ color: "#1d4ed8" }} />}
-                    </p>
-                    <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                      {[f.factuurnummer, f.categorie, f.omschrijving, f.datum && `datum ${f.datum}`, f.vervaldatum && `vervalt ${f.vervaldatum}`]
-                        .filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
-
-                  {teLaat && (
-                    <span className="px-2 py-1 text-[10px] font-bold flex-shrink-0" style={{ backgroundColor: "#fee2e2", color: ROOD, fontFamily: "var(--font-inter)" }}>
-                      {f.dagenOver} dagen te laat
-                    </span>
-                  )}
-
-                  {bijnaTeLaat && (
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold flex-shrink-0"
-                      style={{ backgroundColor: "#fee2e2", color: ROOD, fontFamily: "var(--font-inter)" }}
-                      title="Betaaltermijn loopt bijna af"
-                    >
-                      <AlertTriangle size={11} strokeWidth={2.5} />
-                      {restDagen === 0
-                        ? "Vervalt vandaag!"
-                        : restDagen === 1
-                          ? "Nog 1 dag!"
-                          : `Nog ${restDagen} dagen!`}
-                    </span>
-                  )}
-
-                  <div className="text-right flex-shrink-0" style={{ minWidth: 110 }}>
-                    <p className="text-base font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)", fontVariantNumeric: "tabular-nums" }}>
-                      {euro(f.bedrag_incl)}
-                    </p>
-                    <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                      {f.btw_bedrag > 0 ? `${euro(f.btw_bedrag)} btw (${f.btw_tarief}%)` : "geen btw"}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    {(["open", "betaald"] as const).map((s) => {
-                      const actief = f.status === s;
-                      return (
-                        <button
-                          key={s}
-                          onClick={() => !actief && zetStatus(f, s)}
-                          className="px-2.5 py-1 text-[10px] font-bold uppercase transition-all hover:opacity-80"
-                          style={{
-                            fontFamily: "var(--font-inter)",
-                            backgroundColor: actief ? (s === "betaald" ? "#dcfce7" : "#fef3c7") : "transparent",
-                            color: actief ? (s === "betaald" ? GROEN : AMBER) : "rgba(0,19,55,0.3)",
-                            border: `1px solid ${actief ? (s === "betaald" ? GROEN : AMBER) : "rgba(0,19,55,0.12)"}`,
-                            cursor: actief ? "default" : "pointer",
-                          }}
-                        >
-                          {s === "betaald" && actief && <Check size={9} style={{ display: "inline", marginRight: 3 }} />}
-                          {s === "open" ? "Openstaand" : "Betaald"}
-                        </button>
-                      );
-                    })}
-                    {f.gmail_message_id && (
-                      <button
-                        onClick={() => openBijlagen(f)}
-                        aria-label="Bijlage uit e-mail openen"
-                        title="Open de factuur-bijlage uit de originele e-mail"
-                        className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase transition-all hover:opacity-80"
-                        style={{
-                          border: `1px solid ${bijlageOpen.has(f.id) ? "#1d4ed8" : "rgba(0,19,55,0.15)"}`,
-                          color: bijlageOpen.has(f.id) ? "#1d4ed8" : "#001337",
-                          backgroundColor: bijlageOpen.has(f.id) ? "rgba(29,78,216,0.06)" : "transparent",
-                          fontFamily: "var(--font-inter)",
-                        }}
-                      >
-                        <Paperclip size={11} /> Bijlage
-                      </button>
-                    )}
-                    <button
-                      onClick={() => verwijder(f)}
-                      aria-label="Verwijderen"
-                      className="px-2 py-1 transition-all hover:opacity-70"
-                      style={{ border: "1px solid rgba(185,28,28,0.25)", color: ROOD }}
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-
-                  {/* Uitklap: de originele factuur-bijlage(n) uit de e-mail. w-full
-                      zodat het onder de regel valt (de regel is flex-wrap). */}
-                  {f.gmail_message_id && bijlageOpen.has(f.id) && (
-                    <div className="w-full mt-1.5 sm:pl-8">
-                      {(() => {
-                        const st = bijlageState[f.id];
-                        if (!st || st.status === "laden") {
-                          return (
-                            <p className="text-[11px] flex items-center gap-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                              <span className="inline-block w-3 h-3 rounded-full border border-current border-t-transparent animate-spin" />
-                              Bijlagen laden…
-                            </p>
-                          );
-                        }
-                        if (st.status === "fout") {
-                          return <p className="text-[11px]" style={{ color: ROOD, fontFamily: "var(--font-inter)" }}>Kon de bijlagen niet ophalen — is Gmail nog gekoppeld?</p>;
-                        }
-                        if (st.status === "leeg") {
-                          return <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen bijlage in deze e-mail — de factuur stond vermoedelijk in de tekst van de mail zelf.</p>;
-                        }
-                        return (
-                          <div className="flex flex-col gap-1.5">
-                            {st.items.map((b) => (
-                              <a
-                                key={b.attachmentId}
-                                href={bijlageUrl(f.gmail_message_id!, b)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold transition-all hover:opacity-80 w-fit max-w-full"
-                                style={{ border: "1px solid rgba(29,78,216,0.25)", color: "#1d4ed8", backgroundColor: "rgba(29,78,216,0.04)", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control, 10px)" }}
-                              >
-                                <FileText size={13} style={{ flexShrink: 0 }} />
-                                <span className="truncate">{b.filename}</span>
-                                {b.size > 0 && <span style={{ color: "rgba(0,19,55,0.62)" }}>· {(b.size / 1024).toFixed(0)} kB</span>}
-                              </a>
-                            ))}
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            </>
+            groepen.map(([titel, lijst]) => lijst.length > 0 && (
+              <section key={titel} className="mb-3">
+                <h3 className="flex justify-between px-2 py-2 text-sm font-semibold" style={{ color: "#001337" }}>
+                  {titel} <span style={{ color: "rgba(0,19,55,0.62)" }}>{euro(lijst.reduce((s, f) => s + f.bedrag_incl, 0))}</span>
+                </h3>
+                {lijst.map(factuurRij)}
+              </section>
+            ))
           )}
         </div>
       </div>

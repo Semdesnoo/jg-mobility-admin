@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getInkoopFacturen, createInkoopFactuur } from "@/lib/inkoopfacturen-db";
+import { getInkoopFacturen, createInkoopFactuur, rondVoorstelAf } from "@/lib/inkoopfacturen-db";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const factuur = await createInkoopFactuur(body);
+    if (factuur.gmail_message_id) await rondVoorstelAf(factuur.gmail_message_id, factuur.bedrag_incl);
     return Response.json(factuur, { status: 201 });
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });

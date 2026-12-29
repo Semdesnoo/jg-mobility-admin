@@ -1,4 +1,5 @@
 import sql from "./db";
+import { moetGecontroleerd } from "./mailscan";
 
 /** Een factuur die JG Mobility moet betalen (crediteur). */
 export type InkoopFactuur = {
@@ -60,10 +61,12 @@ async function init() {
   // is een dagdatum en dat is te grof: markeer je er drie op één dag af, dan is de
   // volgorde willekeurig en springt de factuur die je net aantikte niet naar boven.
   await sql`ALTER TABLE inkoop_facturen ADD COLUMN IF NOT EXISTS betaald_gemarkeerd_op TIMESTAMPTZ`;
+  // Eén mail kan meerdere facturen bevatten, dus nummer en bedrag horen bij de sleutel.
   await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS inkoop_facturen_gmail_uniek
-    ON inkoop_facturen (gmail_message_id) WHERE gmail_message_id IS NOT NULL
+    CREATE UNIQUE INDEX IF NOT EXISTS inkoop_facturen_gmail_factuur_uniek
+    ON inkoop_facturen (gmail_message_id, factuurnummer, bedrag_incl) WHERE gmail_message_id IS NOT NULL
   `;
+  await sql`DROP INDEX IF EXISTS inkoop_facturen_gmail_uniek`;
   // Register van álle al door de scan bekeken mails — niet alleen de geboekte.
   // Zonder dit zou een mail die "geen factuur" bleek bij elke volgende scan
   // opnieuw door de AI gaan (herhaalde kosten) en zou een doorlopende scan nooit
@@ -76,6 +79,10 @@ async function init() {
       gescand_op TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE gescande_emails ADD COLUMN IF NOT EXISTS afzender TEXT DEFAULT ''`;
+  await sql`ALTER TABLE gescande_emails ADD COLUMN IF NOT EXISTS ontvangen_op TIMESTAMPTZ`;
+  // Uitgelezen maar niet geboekte facturen, zodat "Toch factuur" al ingevuld opent.
+  await sql`ALTER TABLE gescande_emails ADD COLUMN IF NOT EXISTS voorstel JSONB NOT NULL DEFAULT '[]'`;
 }
 
 /**
@@ -94,18 +101,71 @@ export async function bestaandeGmailIds(): Promise<Set<string>> {
 }
 
 /** Onthoudt dat een mail is bekeken, met de reden. Idempotent: een tweede keer
- *  markeren overschrijft simpelweg de uitslag. */
+ *  markeren overschrijft de uitslag; onderwerp en afzender blijven staan. */
 export async function markeerGescand(
   gmailMessageId: string,
   uitslag: string,
-  onderwerp = ""
+  mail: { onderwerp?: string; afzender?: string; ontvangenOp?: string | null; voorstel?: Partial<InkoopFactuur>[] } = {}
 ): Promise<void> {
   await init();
+  const voorstel = JSON.stringify(mail.voorstel ?? []);
   await sql`
-    INSERT INTO gescande_emails (gmail_message_id, uitslag, onderwerp)
-    VALUES (${gmailMessageId}, ${uitslag}, ${onderwerp})
-    ON CONFLICT (gmail_message_id) DO UPDATE SET uitslag = ${uitslag}, gescand_op = NOW()
+    INSERT INTO gescande_emails (gmail_message_id, uitslag, onderwerp, afzender, ontvangen_op, voorstel)
+    VALUES (${gmailMessageId}, ${uitslag}, ${mail.onderwerp ?? ""}, ${mail.afzender ?? ""}, ${mail.ontvangenOp ?? null}::timestamptz, ${voorstel}::jsonb)
+    ON CONFLICT (gmail_message_id) DO UPDATE SET uitslag = ${uitslag}, voorstel = ${voorstel}::jsonb, gescand_op = NOW()
   `;
+}
+
+export type GescandeMail = {
+  id: string;
+  onderwerp: string;
+  afzender: string;
+  datum: string;
+  uitslag: string;
+  controleren: boolean;
+  /** Hoeveel facturen uit deze mail nu in de lijst staan, en hoeveel daarvan open. */
+  facturen: number;
+  open: number;
+  voorstel: Partial<InkoopFactuur>[];
+};
+
+export async function getGescandeMails(): Promise<GescandeMail[]> {
+  await init();
+  const rows = await sql`
+    SELECT g.gmail_message_id, g.onderwerp, g.uitslag, g.voorstel,
+           COALESCE(NULLIF(g.afzender, ''), MAX(f.gmail_afzender), '') AS afzender,
+           COALESCE(g.ontvangen_op, g.gescand_op) AS datum,
+           COUNT(f.id)::int AS facturen,
+           (COUNT(f.id) FILTER (WHERE f.status = 'open'))::int AS open
+    FROM gescande_emails g
+    LEFT JOIN inkoop_facturen f ON f.gmail_message_id = g.gmail_message_id
+    GROUP BY g.gmail_message_id
+    ORDER BY datum DESC
+    LIMIT 500
+  `;
+  return rows.map((r) => ({
+    id: r.gmail_message_id as string,
+    onderwerp: (r.onderwerp as string) ?? "",
+    afzender: r.afzender as string,
+    datum: new Date(r.datum as string).toISOString(),
+    uitslag: r.uitslag as string,
+    controleren: moetGecontroleerd(r.uitslag as string),
+    facturen: r.facturen as number,
+    open: r.open as number,
+    voorstel: (r.voorstel as Partial<InkoopFactuur>[]) ?? [],
+  }));
+}
+
+/** Na "Toch factuur": dit voorstel is afgehandeld. Resteert er nog een uit dezelfde
+ *  mail, dan blijft de mail bij de controles staan. */
+export async function rondVoorstelAf(gmailMessageId: string, bedrag: number): Promise<void> {
+  await init();
+  const [mail] = await sql`SELECT voorstel, uitslag FROM gescande_emails WHERE gmail_message_id = ${gmailMessageId}`;
+  if (!mail) return;
+  const rest = [...((mail.voorstel as Partial<InkoopFactuur>[]) ?? [])];
+  const i = rest.findIndex((v) => v.bedrag_incl === bedrag);
+  rest.splice(i < 0 ? 0 : i, 1);
+  await markeerGescand(gmailMessageId, rest.length ? (mail.uitslag as string) : "geboekt", { voorstel: rest });
 }
 
 /**
@@ -123,38 +183,14 @@ export function normaliseerLeverancier(naam: string): string {
     .trim();
 }
 
-/**
- * Zoekt een al geboekte factuur die inhoudelijk hetzelfde is als de nieuwe —
- * dezelfde leverancier én (vrijwel) hetzelfde bedrag. Dit is de bescherming
- * tegen dubbel boeken wanneer eerst een bevestigingsmail binnenkomt en later de
- * echte PDF-factuur: dat zijn twee verschillende mails, dus de gmail_message_id
- * verschilt, maar leverancier + bedrag komen overeen.
- *
- * Bewust conservatief: een dubbel bedrag in de boekhouding is erger dan één keer
- * ten onrechte overslaan (dat kun je met de hand alsnog toevoegen). Twee echte
- * facturen van dezelfde leverancier met exact hetzelfde bedrag zijn zeldzaam;
- * mocht dat toch spelen, dan wordt de tweede gemeld als overgeslagen zodat je
- * hem zelf kunt boeken.
- */
-export async function vindDubbeleFactuur(
-  leverancier: string,
-  bedrag: number
-): Promise<InkoopFactuur | null> {
+/** Al geboekte facturen van dezelfde leverancier met (vrijwel) hetzelfde bedrag.
+ *  Of het ook dezelfde factuur ís, beslist vergelijkFactuur in lib/mailscan.ts. */
+export async function vindGelijkeFacturen(leverancier: string, bedrag: number): Promise<InkoopFactuur[]> {
   await init();
-  if (!bedrag || bedrag <= 0) return null;
   const kern = normaliseerLeverancier(leverancier);
-  if (!kern) return null;
-
-  // Kandidaten met (vrijwel) hetzelfde bedrag ophalen; de leverancier-kern
-  // vergelijken we in code, zodat dezelfde normalisatie geldt als hierboven.
-  const rows = await sql`
-    SELECT * FROM inkoop_facturen
-    WHERE ABS(bedrag_incl - ${bedrag}) < 0.02
-  `;
-  for (const r of rows) {
-    if (normaliseerLeverancier(r.leverancier as string) === kern) return mapRow(r);
-  }
-  return null;
+  if (!kern || bedrag <= 0) return [];
+  const rows = await sql`SELECT * FROM inkoop_facturen WHERE ABS(bedrag_incl - ${bedrag}) < 0.02`;
+  return rows.map(mapRow).filter((f) => normaliseerLeverancier(f.leverancier) === kern);
 }
 
 function mapRow(r: Record<string, unknown>): InkoopFactuur {
@@ -218,6 +254,7 @@ export async function createInkoopFactuur(data: Partial<InkoopFactuur>): Promise
   if (!r) {
     const [bestaand] = await sql`
       SELECT * FROM inkoop_facturen WHERE gmail_message_id = ${data.gmail_message_id ?? null}
+        AND factuurnummer = ${data.factuurnummer ?? ""} AND bedrag_incl = ${data.bedrag_incl ?? 0}
     `;
     if (!bestaand) throw new Error("Factuur kon niet worden opgeslagen.");
     return mapRow(bestaand);

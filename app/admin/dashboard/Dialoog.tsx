@@ -162,6 +162,7 @@ function Venster({ inhoud, sluit }: { inhoud: Inhoud; sluit: (u: boolean | strin
           maxWidth: 430,
           backgroundColor: T.paper,
           border: `1px solid ${T.line2}`,
+          borderRadius: "var(--radius-card)",
           boxShadow: "0 18px 50px rgba(0,19,55,0.22)",
         }}
       >

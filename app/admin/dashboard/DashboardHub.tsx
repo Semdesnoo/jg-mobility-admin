@@ -94,6 +94,13 @@ type Auto = {
   verkocht_op?: string;
 };
 
+/** Uit /api/admin/inkoopfacturen: open facturen staan vooraan, eerst vervallende eerst. */
+type TeBetalen = {
+  openAantal: number;
+  openTotaal: number;
+  facturen: { id: string; leverancier: string; bedrag_incl: number; status: string; dagenOver: number | null }[];
+};
+
 type KostenRegel = { label: string; bedrag: string };
 
 type Dossier = {
@@ -143,7 +150,7 @@ const NAV_GROUPS: { title: string; icon: React.ComponentType<IconProps>; items: 
       { id: "molibox", label: "Molibox" },
     ],
   },
-  { title: "Inkoopfacturen", icon: Wallet, items: [{ id: "inkoopfacturen", label: "Inkoopfacturen" }] },
+  { title: "Te betalen", icon: Wallet, items: [{ id: "inkoopfacturen", label: "Te betalen" }] },
   {
     title: "Marketing",
     icon: Share2,
@@ -321,6 +328,7 @@ function verzamelAandachtspunten(beschikbaar: Auto[]): Aandachtspunt[] {
 // de lade op de telefoon, zodat de twee nooit uit elkaar lopen.
 function Zijbalk({
   tab,
+  teBetalen,
   onSelect,
   refresh,
   refreshing,
@@ -329,6 +337,8 @@ function Zijbalk({
   onClose,
 }: {
   tab: Tab;
+  /** Aantal openstaande inkoopfacturen, als teller in het menu. */
+  teBetalen: number;
   onSelect: (id: Tab) => void;
   refresh: () => void;
   refreshing: boolean;
@@ -370,6 +380,9 @@ function Zijbalk({
               >
                 <Icon size={18} style={{ flexShrink: 0 }} />
                 <span className="flex-1 truncate">{title}</span>
+                {items[0].id === "inkoopfacturen" && teBetalen > 0 && (
+                  <span className="px-2 text-xs font-semibold bg-white" style={{ color: "#001337", borderRadius: 999 }}>{teBetalen}</span>
+                )}
                 {!enkel && <ChevronRight size={15} style={{ opacity: 0.7, transform: uit ? "rotate(90deg)" : "none", transition: "transform 150ms" }} />}
               </button>
               {uit && (
@@ -463,6 +476,15 @@ export default function DashboardHub() {
   const [countdown, setCountdown] = useState(60);
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
+  const [teBetalen, setTeBetalen] = useState<TeBetalen | null>(null);
+  const laadTeBetalen = useCallback(() => {
+    fetch("/api/admin/inkoopfacturen")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setTeBetalen(d))
+      .catch(() => {});
+  }, []);
+  useEffect(laadTeBetalen, [laadTeBetalen]);
+
   const laadAutos = useCallback(async () => {
     const res = await fetch("/api/admin/autos");
     if (res.ok) setAutos(await res.json());
@@ -519,6 +541,7 @@ export default function DashboardHub() {
         <Zijbalk
           key={tab}
           tab={tab}
+          teBetalen={teBetalen?.openAantal ?? 0}
           onSelect={(id) => gaNaarTab(id)}
           refresh={refresh}
           refreshing={refreshing}
@@ -540,7 +563,8 @@ export default function DashboardHub() {
           <aside className="relative w-[84%] max-w-[310px] h-full p-2">
             <Zijbalk
               tab={tab}
-              onSelect={(id) => gaNaarTab(id)}
+              teBetalen={teBetalen?.openAantal ?? 0}
+          onSelect={(id) => gaNaarTab(id)}
               refresh={refresh}
               refreshing={refreshing}
               countdown={countdown}
@@ -572,6 +596,7 @@ export default function DashboardHub() {
             lastRefresh={lastRefresh}
             refresh={refresh}
             onTab={gaNaarTab}
+            teBetalen={teBetalen}
           />
         )}
         {tab === "voorraad" && (
@@ -620,7 +645,7 @@ export default function DashboardHub() {
         {tab === "statistieken" && <StatistiekenContent />}
         {tab === "merkanalyse" && <MerkAnalyseContent />}
         {tab === "boekhouding" && <BoekhoudingContent onNavigeer={gaNaarTab} />}
-        {tab === "inkoopfacturen" && <InkoopFacturenContent />}
+        {tab === "inkoopfacturen" && <InkoopFacturenContent onGewijzigd={laadTeBetalen} />}
         {tab === "inkoopverklaring" && <InkoopverklaringContent />}
         {tab === "molibox" && <MoliboxPage />}
         {tab === "social" && <SocialContent />}
@@ -667,6 +692,7 @@ function DashboardContent({
   lastRefresh,
   refresh,
   onTab,
+  teBetalen,
 }: {
   autos: Auto[];
   beschikbaar: Auto[];
@@ -674,6 +700,7 @@ function DashboardContent({
   lastRefresh: Date;
   refresh: () => void;
   onTab: (t: Tab) => void;
+  teBetalen: TeBetalen | null;
 }) {
   // Prijs- en statusbewerking zitten in VoorraadTabel — hier alleen het totaal.
   const totaalWaarde = beschikbaar.reduce((s, a) => s + a.prijs, 0);
@@ -717,8 +744,29 @@ function DashboardContent({
           />
         </div>
 
-        {/* Omzet & marge (links) + aandachtspunten (rechts) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-7 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5 items-start">
+          <Paneel
+            titel="Te betalen"
+            icon={Wallet}
+            actie={teBetalen && <span className="text-sm font-semibold" style={{ color: "#001337" }}>€{teBetalen.openTotaal.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}</span>}
+          >
+            <div className="p-3">
+              {teBetalen?.facturen.filter((f) => f.status === "open").slice(0, 4).map((f) => (
+                <button key={f.id} type="button" onClick={() => onTab("inkoopfacturen")} className="jg-optie justify-between">
+                  <span className="min-w-0">
+                    <span className="block font-semibold truncate">{f.leverancier || "Onbekende leverancier"}</span>
+                    <span className="block text-xs" style={{ color: (f.dagenOver ?? -1) > 0 ? "#b91c1c" : "rgba(0,19,55,0.62)" }}>
+                      {f.dagenOver === null ? "Geen vervaldatum" : f.dagenOver > 0 ? `${f.dagenOver} ${f.dagenOver === 1 ? "dag" : "dagen"} te laat` : f.dagenOver === 0 ? "Vervalt vandaag" : `Nog ${-f.dagenOver} ${f.dagenOver === -1 ? "dag" : "dagen"}`}
+                    </span>
+                  </span>
+                  <span className="font-semibold whitespace-nowrap">€{f.bedrag_incl.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => onTab("inkoopfacturen")} className="w-full mt-2 py-2.5 text-sm font-semibold" style={{ backgroundColor: "#e8eef9", color: "#001337" }}>
+                {!teBetalen ? "Bekijk facturen" : teBetalen.openAantal === 0 ? "Alles is betaald" : `Alle ${teBetalen.openAantal} bekijken`}
+              </button>
+            </div>
+          </Paneel>
           <MaandWidget />
           <AandachtWidget beschikbaar={beschikbaar} />
         </div>

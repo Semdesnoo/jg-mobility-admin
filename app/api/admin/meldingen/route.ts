@@ -1,5 +1,6 @@
 import sql from "@/lib/db";
 import { getAutos } from "@/lib/autos-db";
+import { moetGecontroleerd } from "@/lib/mailscan";
 import { boekDatum, kwartaalVan, kwartaalGrenzen } from "@/lib/factuur-periode";
 
 export const dynamic = "force-dynamic";
@@ -51,13 +52,14 @@ export async function GET() {
   const meldingen: Melding[] = [];
 
   // Elke bron apart afgevangen: één ontbrekende tabel mag het belletje niet slopen.
-  const [autos, afspraken, cosignaties, facturen, inkoop, exports] = await Promise.all([
+  const [autos, afspraken, cosignaties, facturen, inkoop, exports, mails] = await Promise.all([
     getAutos().catch(() => []),
     sql`SELECT id, datum, tijd, type, klant_naam, auto_naam, status FROM afspraken`.catch(() => []),
     sql`SELECT id, merk, model, status, aangemaakt FROM cosignaties`.catch(() => []),
     sql`SELECT id, factuur_nr, klant_naam, datum, vervaldatum, status FROM facturen`.catch(() => []),
-    sql`SELECT datum, vervaldatum FROM inkoop_facturen`.catch(() => []),
+    sql`SELECT id, leverancier, bedrag_incl, status, datum, vervaldatum FROM inkoop_facturen`.catch(() => []),
     sql`SELECT sleutel FROM kwartaal_exports`.catch(() => []),
+    sql`SELECT uitslag FROM gescande_emails`.catch(() => []),
   ]);
 
   // ── Afspraken vandaag en morgen ──
@@ -131,6 +133,33 @@ export async function GET() {
     });
   }
 
+  // ── Wat Jimi zelf moet betalen: te laat of binnen drie dagen ──
+  for (const f of inkoop) {
+    if (f.status === "betaald") continue;
+    const d = dagenVanaf(f.vervaldatum as string, vandaag);
+    if (d == null || d > 3) continue;
+    const wanneer = d < 0 ? `${-d} ${d === -1 ? "dag" : "dagen"} te laat` : d === 0 ? "vervalt vandaag" : d === 1 ? "vervalt morgen" : `vervalt over ${d} dagen`;
+    meldingen.push({
+      id: `inkoop-${f.id}`,
+      soort: "factuur",
+      titel: `Te betalen: ${f.leverancier || "onbekende leverancier"}`,
+      detail: `€ ${Number(f.bedrag_incl).toLocaleString("nl-NL", { minimumFractionDigits: 2 })}, ${wanneer}`,
+      urgent: d <= 0,
+      tab: "inkoopfacturen",
+    });
+  }
+  const teControleren = mails.filter((m) => moetGecontroleerd(String(m.uitslag))).length;
+  if (teControleren > 0) {
+    meldingen.push({
+      id: "mailcontrole",
+      soort: "factuur",
+      titel: `${teControleren} ${teControleren === 1 ? "mail" : "mails"} controleren`,
+      detail: "Mogelijk een factuur. Kijk bij Te betalen, Alles uit de mail.",
+      urgent: false,
+      tab: "inkoopfacturen",
+    });
+  }
+
   // ── Afgesloten kwartaal met inkoopfacturen dat nog niet naar de boekhouder is ──
   //
   // Zodra een kwartaal voorbij is en het zip-pakket nog niet gedownload werd,
@@ -167,7 +196,7 @@ export async function GET() {
         id: `kwartaal-${sleutel}`,
         soort: "kwartaal",
         titel: `Q${kw} ${jaar} is afgesloten — we zitten nu in Q${huidigKw}`,
-        detail: `${aantal} inkoopfactu${aantal === 1 ? "ur" : "ren"} klaar voor de boekhouder. Download het zip-pakket bij Inkoopfacturen → Maand & kwartaal.`,
+        detail: `${aantal} inkoopfactu${aantal === 1 ? "ur" : "ren"} klaar voor de boekhouder. Download het zip-pakket bij Te betalen → Maand & kwartaal.`,
         // Na een maand wordt het dringend: de BTW-aangifte moet doorgaans binnen
         // een maand na afloop van het kwartaal de deur uit.
         urgent: dagenGeleden > 30,

@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/admin/inkoopfacturen/scan-email/cron",
-      "schedule": "0 5 * * 1"
+      "schedule": "0 5 * * *"
     },
     {
       "path": "/api/admin/cosignaties/updates-cron",

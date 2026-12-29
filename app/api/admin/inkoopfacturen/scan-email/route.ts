@@ -4,10 +4,12 @@ import { getAuthedClient } from "@/lib/gmail-client";
 import {
   bestaandeGmailIds,
   createInkoopFactuur,
-  vindDubbeleFactuur,
+  vindGelijkeFacturen,
+  type InkoopFactuur,
   normaliseerLeverancier,
   markeerGescand,
 } from "@/lib/inkoopfacturen-db";
+import { vergelijkFactuur } from "@/lib/mailscan";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -42,17 +44,21 @@ of bestelbevestiging met een totaalbedrag).
 - Datums als JJJJ-MM-DD. Geen vervaldatum vermeld? Laat leeg.
 - Staat er geen apart factuurnummer maar wel een order- of ordernummer, gebruik
   dat dan als "factuurnummer".
-- "is_factuur" is alleen true als er een concreet, te betalen totaalbedrag in
+- Iets is alleen een factuur als er een concreet, te betalen totaalbedrag in
   staat. Een offerte, een aanmaning zonder bedrag, een nieuwsbrief, reclame, een
-  pakbon of een puur informatieve statusmail is GEEN factuur → false en laat de
-  rest leeg.
+  pakbon of een puur informatieve statusmail is GEEN factuur.
 - BELANGRIJK: dit is voor INKOOP-facturen (crediteuren) — wat JG Mobility aan een
   ander moet betalen. Is JG Mobility zélf de afzender/verkoper van de factuur
   (dus een factuur die JG heeft uitgeschreven aan een klant), dan is dat een
-  VERKOOPfactuur → is_factuur = false. De leverancier is altijd een ander bedrijf
+  VERKOOPfactuur en hoort hij niet in de lijst. De leverancier is altijd een ander bedrijf
   dan JG Mobility. Een door JG doorgestuurde factuur van een echte leverancier
   (bijv. een garage of de KvK) is wél een inkoopfactuur; gebruik dan die
   leverancier, niet JG Mobility.
+
+Er kunnen meerdere bijlagen in één mail zitten. Geef elke afzonderlijke factuur een
+eigen regel in "facturen". Dezelfde factuur in twee bestanden telt één keer, en
+bijlagen zonder factuur (voorwaarden, pakbon) laat je weg. Geen enkele factuur?
+Geef dan een lege lijst.
 
 Gok nooit. Kun je iets niet met zekerheid aflezen, laat het leeg (0 bij bedragen)
 en noem het in "onzeker". Een verkeerd bedrag is erger dan een leeg veld.`;
@@ -61,8 +67,6 @@ const CATEGORIEEN = [
   "Auto-inkoop", "Onderhoud & reparatie", "Poets & detailing", "Transport",
   "Advertentie & marketing", "Kantoor & software", "Overig",
 ];
-
-type PdfBijlage = { data: string; naam: string };
 
 type MimeDeel = {
   mimeType?: string | null;
@@ -142,11 +146,23 @@ function gmailFout(err: unknown): string {
   return bericht;
 }
 
+/** Alle berichten die aan de zoekopdracht voldoen; Gmail geeft er hooguit 200 per keer. */
+async function zoekBerichten(gmail: ReturnType<typeof google.gmail>) {
+  const alle: { id?: string | null }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const lijst = await gmail.users.messages.list({ userId: "me", q: ZOEKOPDRACHT, maxResults: 200, pageToken });
+    alle.push(...(lijst.data.messages ?? []));
+    pageToken = lijst.data.nextPageToken ?? undefined;
+  } while (pageToken && alle.length < 1000);
+  return alle;
+}
+
 /** Zoekopdracht die de kandidaten oplevert. Breed opgezet zodat werkelijk elke
  *  factuur meekomt: elke mail met een PDF-bijlage (daar zit vrijwel elke echte
  *  factuur in) én elke mail met een betaalterm in de tekst (voor facturen die in
  *  de mail zelf staan, zoals een RDW-bevestiging met "totale kosten"). De AI
- *  filtert daarna op is_factuur, dus reclame met een PDF valt alsnog af. */
+ *  beoordeelt daarna elke mail, dus reclame met een PDF valt alsnog af. */
 const ZOEKOPDRACHT =
   'newer_than:90d (filename:pdf OR factuur OR invoice OR nota OR rekening OR ' +
   '"te betalen" OR "totale kosten" OR betaalverzoek OR betalingsherinnering OR ' +
@@ -230,8 +246,7 @@ export async function POST() {
   }
 
   try {
-    const lijst = await gmail.users.messages.list({ userId: "me", q: ZOEKOPDRACHT, maxResults: 200 });
-    const berichten = lijst.data.messages ?? [];
+    const berichten = await zoekBerichten(gmail);
 
     const alGedaan = await bestaandeGmailIds();
     const nieuw = berichten.filter((m) => m.id && !alGedaan.has(m.id));
@@ -239,11 +254,6 @@ export async function POST() {
     const client = new Anthropic({ apiKey });
     const toegevoegd: { leverancier: string; bedrag: number; vervaldatum: string; onzeker: string[] }[] = [];
     const overgeslagen: { onderwerp: string; reden: string }[] = [];
-    // Binnen één ronde kan dezelfde factuur zowel als PDF als in de tekst
-    // langskomen. De database-check vangt dat pas na opslaan; deze set voorkomt
-    // het al binnen de lopende ronde.
-    const dezeRonde = new Set<string>();
-
     for (const bericht of nieuw.slice(0, MAX_PER_RONDE)) {
       const volledig = await gmail.users.messages.get({ userId: "me", id: bericht.id!, format: "full" });
       const headers = volledig.data.payload?.headers ?? [];
@@ -254,38 +264,40 @@ export async function POST() {
       // Elke bekeken mail onthouden — ook als hij wordt overgeslagen. Zonder dit
       // zou dezelfde niet-factuur bij elke volgende ronde opnieuw tokens kosten
       // en zou een doorlopende scan nooit klaar zijn.
-      const slaOver = async (reden: string) => {
+      const ms = Number(volledig.data.internalDate);
+      const mail = { onderwerp, afzender, ontvangenOp: ms ? new Date(ms).toISOString() : null };
+      const slaOver = async (reden: string, voorstel: Partial<InkoopFactuur>[] = []) => {
         overgeslagen.push({ onderwerp, reden });
-        await markeerGescand(bericht.id!, reden, onderwerp).catch(() => null);
+        await markeerGescand(bericht.id!, reden, { ...mail, voorstel });
       };
 
-      // PDF-bijlage heeft de voorkeur (meest volledige factuur); anders lezen we
+      // PDF-bijlagen hebben de voorkeur (meest volledige factuur); anders lezen we
       // de mailtekst zelf uit.
       const pdfs = zoekPdfDelen(volledig.data.payload ?? undefined);
-      let bijlageBlok: Anthropic.ContentBlockParam;
+      const blokken: Anthropic.ContentBlockParam[] = [];
       let herkomst: string;
 
       if (pdfs.length > 0) {
-        const bijlage = await gmail.users.messages.attachments.get({
-          userId: "me", messageId: bericht.id!, id: pdfs[0].attachmentId,
-        });
-        const ruw = bijlage.data.data;
-        if (!ruw) {
+        for (const deel of pdfs) {
+          const bijlage = await gmail.users.messages.attachments.get({
+            userId: "me", messageId: bericht.id!, id: deel.attachmentId,
+          });
+          // Gmail levert base64url; de API verwacht standaard base64.
+          const data = bijlage.data.data?.replace(/-/g, "+").replace(/_/g, "/");
+          if (data) blokken.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data } });
+        }
+        if (blokken.length < pdfs.length) {
           await slaOver("bijlage kon niet worden opgehaald");
           continue;
         }
-        // Gmail levert base64url; de API verwacht standaard base64.
-        const pdf: PdfBijlage = { data: ruw.replace(/-/g, "+").replace(/_/g, "/"), naam: pdfs[0].naam };
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        bijlageBlok = { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.data } } as any;
-        herkomst = `Bijlage "${pdf.naam}" uit de mail "${onderwerp}" van ${afzender}. Lees de boekhoudgegevens uit.`;
+        herkomst = `Bijlage(n) ${pdfs.map((d) => `"${d.naam}"`).join(", ")} uit de mail "${onderwerp}" van ${afzender}. Lees de boekhoudgegevens uit.`;
       } else {
         const mailtekst = haalMailTekst(volledig.data.payload ?? undefined);
         if (mailtekst.length < 40) {
           await slaOver("geen PDF en geen leesbare tekst");
           continue;
         }
-        bijlageBlok = { type: "text", text: `Onderwerp: ${onderwerp}\nAfzender: ${afzender}\n\n--- Mailtekst ---\n${mailtekst}` };
+        blokken.push({ type: "text", text: `Onderwerp: ${onderwerp}\nAfzender: ${afzender}\n\n--- Mailtekst ---\n${mailtekst}` });
         herkomst =
           "Dit is de tekst van een e-mail, geen bijlage. Alleen als hier duidelijk een te " +
           "betalen bedrag in staat (een factuur, order- of bestelbevestiging met een totaalbedrag) " +
@@ -293,9 +305,11 @@ export async function POST() {
           "boekhoudgegevens uit.";
       }
 
-      const resp = await client.messages.create({
+      let resp: Anthropic.Message;
+      try {
+        resp = await client.messages.create({
         model: "claude-opus-4-8",
-        max_tokens: 2000,
+        max_tokens: 4000,
         system: SYSTEM_PROMPT,
         thinking: { type: "adaptive" },
         output_config: {
@@ -305,28 +319,46 @@ export async function POST() {
             schema: {
               type: "object",
               properties: {
-                is_factuur: { type: "boolean", description: "Is dit echt een factuur die betaald moet worden?" },
-                leverancier: { type: "string" },
-                factuurnummer: { type: "string" },
-                datum: { type: "string" },
-                vervaldatum: { type: "string" },
-                bedrag_incl: { type: "number" },
-                btw_bedrag: { type: "number" },
-                btw_tarief: { type: "number" },
-                omschrijving: { type: "string" },
-                categorie: { type: "string", enum: CATEGORIEEN },
-                onzeker: { type: "array", items: { type: "string" } },
+                facturen: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      leverancier: { type: "string" },
+                      factuurnummer: { type: "string" },
+                      datum: { type: "string" },
+                      vervaldatum: { type: "string" },
+                      bedrag_incl: { type: "number" },
+                      btw_bedrag: { type: "number" },
+                      btw_tarief: { type: "number" },
+                      omschrijving: { type: "string" },
+                      categorie: { type: "string", enum: CATEGORIEEN },
+                      onzeker: { type: "array", items: { type: "string" } },
+                    },
+                    required: ["leverancier", "factuurnummer", "datum", "vervaldatum", "bedrag_incl", "btw_bedrag", "btw_tarief", "omschrijving", "categorie", "onzeker"],
+                    additionalProperties: false,
+                  },
+                },
               },
-              required: ["is_factuur", "leverancier", "factuurnummer", "datum", "vervaldatum", "bedrag_incl", "btw_bedrag", "btw_tarief", "omschrijving", "categorie", "onzeker"],
+              required: ["facturen"],
               additionalProperties: false,
             },
           },
         },
         messages: [{
           role: "user",
-          content: [bijlageBlok, { type: "text", text: herkomst }],
+          content: [...blokken, { type: "text", text: herkomst }],
         }],
-      });
+        });
+      } catch (err) {
+        // Een kapot of te groot bestand mag de rest van de mailbox niet tegenhouden. Een leeg
+        // tegoed is ook een 400, maar dan moet de scan juist stoppen en later opnieuw kijken.
+        const onleesbaar =
+          err instanceof Anthropic.APIError && (err.status === 400 || err.status === 413) && !/credit balance/i.test(err.message);
+        if (!onleesbaar) throw err;
+        await slaOver("bestand kon niet worden uitgelezen");
+        continue;
+      }
 
       if (resp.stop_reason === "refusal") {
         await slaOver("geweigerd door het model");
@@ -334,79 +366,77 @@ export async function POST() {
       }
 
       const tekst = resp.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
-      let uit: Record<string, unknown>;
+      let gelezen: Record<string, unknown>[];
       try {
-        uit = JSON.parse(tekst);
+        gelezen = JSON.parse(tekst).facturen;
       } catch {
         await slaOver("onleesbaar antwoord");
         continue;
       }
 
-      if (!uit.is_factuur) {
+      if (gelezen.length === 0) {
         await slaOver("geen factuur");
         continue;
       }
-      const bedrag = Number(uit.bedrag_incl) || 0;
-      if (!bedrag) {
-        await slaOver("geen bedrag gevonden");
-        continue;
+
+      let geboekt = 0;
+      const redenen: string[] = [];
+      const twijfel: Partial<InkoopFactuur>[] = [];
+
+      for (const uit of gelezen) {
+        const factuur = {
+          leverancier: String(uit.leverancier ?? "") || afzender,
+          factuurnummer: String(uit.factuurnummer ?? ""),
+          datum: String(uit.datum ?? ""),
+          vervaldatum: String(uit.vervaldatum ?? ""),
+          bedrag_incl: Number(uit.bedrag_incl) || 0,
+          btw_bedrag: Number(uit.btw_bedrag) || 0,
+          btw_tarief: Number(uit.btw_tarief) || 0,
+          omschrijving: String(uit.omschrijving ?? "") || onderwerp,
+          categorie: String(uit.categorie ?? "Overig"),
+        };
+
+        // Vangnet naast de prompt: is JG zelf de leverancier, dan is het een uitgaande
+        // verkoopfactuur en hoort hij niet bij "nog te betalen".
+        if (normaliseerLeverancier(factuur.leverancier) === "jg mobility") {
+          redenen.push("eigen verkoopfactuur van JG Mobility — geen inkoop");
+          continue;
+        }
+        if (!factuur.bedrag_incl) {
+          redenen.unshift("geen bedrag gevonden");
+          twijfel.push(factuur);
+          continue;
+        }
+
+        // Ook wat eerder in deze ronde is geboekt staat al in de database.
+        const gelijk = (await vindGelijkeFacturen(factuur.leverancier, factuur.bedrag_incl))
+          .map((f) => ({ f, oordeel: vergelijkFactuur(factuur, f) }));
+        const zelfde = gelijk.find((g) => g.oordeel === "zelfde");
+        const mogelijk = gelijk.find((g) => g.oordeel === "twijfel");
+        const kenmerk = (f: InkoopFactuur) =>
+          `${f.leverancier} € ${f.bedrag_incl.toFixed(2)}${f.factuurnummer ? ` (${f.factuurnummer})` : ""}`;
+        if (zelfde) {
+          redenen.push(`al geboekt: ${kenmerk(zelfde.f)}`);
+          continue;
+        }
+        if (mogelijk) {
+          redenen.unshift(`mogelijk al geboekt: ${kenmerk(mogelijk.f)}`);
+          twijfel.push(factuur);
+          continue;
+        }
+
+        await createInkoopFactuur({ ...factuur, bron: "email", gmail_message_id: bericht.id!, gmail_afzender: afzender });
+        geboekt++;
+        toegevoegd.push({
+          leverancier: factuur.leverancier,
+          bedrag: factuur.bedrag_incl,
+          vervaldatum: factuur.vervaldatum,
+          onzeker: Array.isArray(uit.onzeker) ? (uit.onzeker as string[]) : [],
+        });
       }
 
-      const leverancier = String(uit.leverancier ?? "") || afzender;
-
-      // ── Eigen verkoopfacturen weren ───────────────────────────────
-      // Een inkoopfactuur heeft per definitie een externe leverancier. Is JG
-      // Mobility zélf de leverancier, dan is het een uitgaande verkoopfactuur
-      // (die JG naar zichzelf of een klant stuurde) en hoort hij niet bij "nog te
-      // betalen". Dit is het vangnet; de prompt vraagt het model dit ook al te
-      // herkennen. Doorgestuurde facturen van een échte crediteur (afzender is
-      // JG, maar leverancier is bijv. Burax of de KvK) blijven gewoon staan.
-      if (normaliseerLeverancier(leverancier) === "jg mobility") {
-        await slaOver("eigen verkoopfactuur van JG Mobility — geen inkoop");
-        continue;
-      }
-
-      // ── Dubbel voorkomen ──────────────────────────────────────────
-      // Zelfde leverancier + bedrag betekent vrijwel zeker dezelfde factuur,
-      // ook als het een bevestigingsmail nu en de PDF-factuur later is (twee
-      // verschillende mails). Al in deze ronde gezien, of al in de database?
-      const kern = `${normaliseerLeverancier(leverancier)}|${bedrag.toFixed(2)}`;
-      if (dezeRonde.has(kern)) {
-        await slaOver(`dubbel in deze scan (${leverancier}, € ${bedrag.toFixed(2)})`);
-        continue;
-      }
-      const bestaand = await vindDubbeleFactuur(leverancier, bedrag);
-      if (bestaand) {
-        await slaOver(
-          `mogelijk al geboekt: ${bestaand.leverancier} € ${bestaand.bedrag_incl.toFixed(2)}` +
-            `${bestaand.factuurnummer ? ` (${bestaand.factuurnummer})` : ""} — niet nogmaals toegevoegd`
-        );
-        continue;
-      }
-      dezeRonde.add(kern);
-
-      await createInkoopFactuur({
-        leverancier,
-        factuurnummer: String(uit.factuurnummer ?? ""),
-        datum: String(uit.datum ?? ""),
-        vervaldatum: String(uit.vervaldatum ?? ""),
-        bedrag_incl: bedrag,
-        btw_bedrag: Number(uit.btw_bedrag) || 0,
-        btw_tarief: Number(uit.btw_tarief) || 0,
-        omschrijving: String(uit.omschrijving ?? "") || onderwerp,
-        categorie: String(uit.categorie ?? "Overig"),
-        bron: "email",
-        gmail_message_id: bericht.id!,
-        gmail_afzender: afzender,
-      });
-
-      await markeerGescand(bericht.id!, "geboekt", onderwerp).catch(() => null);
-      toegevoegd.push({
-        leverancier,
-        bedrag,
-        vervaldatum: String(uit.vervaldatum ?? ""),
-        onzeker: Array.isArray(uit.onzeker) ? (uit.onzeker as string[]) : [],
-      });
+      if (twijfel.length > 0 || geboekt === 0) await slaOver(redenen[0], twijfel);
+      else await markeerGescand(bericht.id!, "geboekt", mail);
     }
 
     // Deze ronde zijn er MAX_PER_RONDE bekeken (of minder als er minder waren);
@@ -417,6 +447,7 @@ export async function POST() {
       gevonden: berichten.length,
       nieuw: nieuw.length,
       verwerkt: toegevoegd.length,
+      bekeken: bekekenDezeRonde,
       resterend: Math.max(nieuw.length - bekekenDezeRonde, 0),
       toegevoegd,
       overgeslagen,

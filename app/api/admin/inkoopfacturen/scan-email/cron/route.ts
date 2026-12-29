@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * De wekelijkse mailscan, bedoeld voor Vercel Cron (maandagochtend).
+ * De dagelijkse mailscan, bedoeld voor Vercel Cron (vroeg in de ochtend).
  *
  * WAAROM EEN APARTE INGANG
  * Vercel roept een cron aan met een GET en een `Authorization: Bearer $CRON_SECRET`;
@@ -13,11 +13,11 @@ export const maxDuration = 60;
  * Eén scanronde verwerkt vier facturen — meer past niet binnen de 60 seconden die
  * Vercel een functie geeft, want één PDF uitlezen kost al seconden. In het dashboard
  * rijgt het scherm die rondes aaneen; hier moet dat vanzelf gaan, anders zou de
- * weekscan bij vier facturen stoppen en de rest tot volgende week laten liggen.
+ * dagscan bij vier mails stoppen en de rest laten liggen.
  *
- * De lus stopt bij drie dingen: alles verwerkt, geen tijd meer, of een ronde die niets
- * meer oplevert. Dat laatste is de belangrijkste: zonder die controle zou een factuur
- * die telkens mislukt de lus laten doordraaien tot Vercel de stekker eruit trekt.
+ * De lus stopt bij drie dingen: alles bekeken, geen tijd meer, of een ronde die geen
+ * enkele mail bekeek. Let op BEKEKEN en niet op geboekt: vier mails zonder factuur op
+ * een rij is gewoon, daarna kunnen er nog echte facturen komen.
  */
 export async function GET(req: Request) {
   const geheim = process.env.CRON_SECRET;
@@ -44,6 +44,7 @@ export async function GET(req: Request) {
     const res = await POST();
     const d = (await res.json().catch(() => ({}))) as {
       verwerkt?: number;
+      bekeken?: number;
       resterend?: number;
       error?: string;
     };
@@ -53,14 +54,11 @@ export async function GET(req: Request) {
       break;
     }
 
-    const dezeRonde = d.verwerkt ?? 0;
-    verwerkt += dezeRonde;
+    verwerkt += d.verwerkt ?? 0;
     resterend = d.resterend ?? 0;
 
     if (resterend === 0) break;
-    // Een ronde die niets oplevert terwijl er nog wat wacht: dan blijft hij op
-    // dezelfde factuur hangen en heeft doorgaan geen zin.
-    if (dezeRonde === 0) break;
+    if (!d.bekeken) break;
     if (Date.now() > DEADLINE) break;
   }
 
