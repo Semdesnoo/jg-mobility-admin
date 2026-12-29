@@ -48,18 +48,19 @@ export async function GET(request: NextRequest) {
 
   try {
     // Alle RDW-datasets die samen het volledige voertuigbeeld geven.
-    // Een falende dataset mag de opzoeking niet slopen → per stuk afgevangen.
-    const haal = async (resource: string): Promise<RdwRij[]> => {
+    // Een falende dataset mag de opzoeking niet slopen → per stuk afgevangen als null,
+    // zodat "niet opgehaald" nooit als "geen gebreken" op het scherm komt.
+    const haal = async (resource: string): Promise<RdwRij[] | null> => {
       try {
         const res = await fetch(
           `https://opendata.rdw.nl/resource/${resource}.json?kenteken=${kenteken}`,
           { cache: "no-store" }
         );
-        if (!res.ok) return [];
+        if (!res.ok) return null;
         const data = await res.json();
-        return Array.isArray(data) ? data : [];
+        return Array.isArray(data) ? data : null;
       } catch {
-        return [];
+        return null;
       }
     };
 
@@ -71,6 +72,9 @@ export async function GET(request: NextRequest) {
       haal("a34c-vvps"), // geconstateerde gebreken bij keuring
     ]);
 
+    if (!voertuig) {
+      return Response.json({ error: "De RDW reageert niet. Probeer het zo opnieuw." }, { status: 502 });
+    }
     if (voertuig.length === 0) {
       return Response.json({ error: "Kenteken niet gevonden in RDW" }, { status: 404 });
     }
@@ -202,8 +206,8 @@ export async function GET(request: NextRequest) {
 
       // Terugroepacties & gebreken
       openstaandeTerugroepactie,
-      aantalTerugroepacties: terugroep.length,
-      aantalGebreken: gebreken.length,
+      aantalTerugroepacties: terugroep?.length ?? null,
+      aantalGebreken: gebreken?.reduce((s, g) => s + (Number(g.aantal_gebreken_geconstateerd) || 1), 0) ?? null,
 
       // Financieel
       brutoBpm: getal(v.bruto_bpm),

@@ -4913,7 +4913,7 @@ type RdwResultaat = {
   eersteToelatingNederland: string;
   wamVerzekerd: boolean; tenaamstellenMogelijk: boolean; geexporteerd: boolean; taxiVerleden: boolean;
   tellerstandoordeel: string; tellerLogisch: boolean; jaarLaatsteTellerstand: string;
-  openstaandeTerugroepactie: boolean; aantalTerugroepacties: number; aantalGebreken: number;
+  openstaandeTerugroepactie: boolean; aantalTerugroepacties: number | null; aantalGebreken: number | null;
   brutoBpm: number | null; zuinigheidsclassificatie: string;
   massaLedig: number | null; massaRijklaar: number | null; maxMassa: number | null;
   trekgewichtGeremd: number | null; trekgewichtOngeremd: number | null;
@@ -5094,11 +5094,11 @@ function KentekenWidget() {
               <Signaal ok={!r.geexporteerd} goedTekst="Niet geëxporteerd" foutTekst="Geëxporteerd" />
             </div>
 
-            {r.aantalGebreken > 0 && (
+            {r.aantalGebreken !== 0 && (
               <div className="flex items-center gap-2 px-3 py-2 mb-4" style={{ backgroundColor: "#fffbeb", border: "1px solid #fde68a" }}>
                 <AlertTriangle size={13} style={{ color: "#b45309", flexShrink: 0 }} />
                 <p className="text-[11px] font-semibold" style={{ color: "#b45309", fontFamily: "var(--font-inter)" }}>
-                  {r.aantalGebreken} geconstateerd gebrek{r.aantalGebreken === 1 ? "" : "en"} bij eerdere keuring
+                  {r.aantalGebreken === null ? "Gebreken konden niet worden opgehaald" : `${r.aantalGebreken} ${r.aantalGebreken === 1 ? "gebrek" : "gebreken"} bij eerdere keuringen`}
                 </p>
               </div>
             )}

@@ -219,7 +219,7 @@ textarea {
 /* Paginakoppen en tabbalken: overal dezelfde lichte balk in plaats van wit met een lijn. */
 .jg-app main .sticky.top-0,
 .jg-app main .sticky.z-30 {
-  background-color: rgba(238, 243, 251, 0.92) !important;
+  background-color: #edf3fb !important;
   border-bottom-color: transparent !important;
   border-radius: 0 !important;
 }
