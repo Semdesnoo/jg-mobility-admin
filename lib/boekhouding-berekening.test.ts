@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { berekenBoekhouding } from "./boekhouding-berekening";
+import { berekenBoekhouding, berekenPerMaand } from "./boekhouding-berekening";
 
 const verkoop = (overrides: Record<string, unknown> = {}) => ({
   id: "v1",
@@ -79,4 +79,20 @@ test("consignatie blijft buiten eigen voorraad en toont alleen de verwachte verg
   assert.equal(resultaat.consignatie.vraagprijsInVerkoop, 50000);
   assert.equal(resultaat.consignatie.verwachteVergoeding, 4500);
   assert.equal(resultaat.resultaat.nettowinst, 0);
+});
+
+test("maanden tellen samen op tot het totaal, ook met Nederlandse en ontbrekende datums", () => {
+  const verkopen = [
+    verkoop({ datum: "31-5-2026" }),
+    verkoop({ id: "v2", datum: "2026-05-02", inkoopBekend: false, inkoop: 0 }),
+    verkoop({ id: "v3", datum: "3-6-2026" }),
+    verkoop({ id: "v4", datum: "", vervaldatum: "" }),
+    verkoop({ id: "concept", datum: "4-6-2026", status: "concept" }),
+  ];
+  const inkopen = [inkoop({ datum: "10-06-2026" }), inkoop({ id: "auto", datum: "2026-06-11", categorie: "Auto-inkoop" })];
+  const maanden = berekenPerMaand({ verkopen, inkopen });
+  assert.deepEqual(maanden.map((m) => [m.maand, m.verkocht, m.zonderInkoop]), [["", 1, 0], ["2026-05", 2, 1], ["2026-06", 1, 0]]);
+  assert.deepEqual(maanden[2].categorieen, { "Kantoor & software": 1000 });
+  const totaal = berekenBoekhouding({ verkopen, inkopen, consignaties: [] });
+  assert.equal(maanden.reduce((s, m) => s + m.winst, 0), totaal.resultaat.nettowinst);
 });

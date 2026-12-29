@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { Receipt, Printer, Download, Search, Check, Plus, Trash2, Car, Pencil, Send, Archive, Undo2, X, PanelRightOpen } from "lucide-react";
+import { Receipt, Printer, Download, Check, Plus, Trash2, Car, Pencil, Archive, Undo2, X } from "lucide-react";
 import {
   T, micro, body, klein, fmt, Panel, Btn, Field, inputStijl, Chip, Spinner, Empty, Foutmelding,
 } from "./inkoop/ui";
 import { genereerInkoopverklaringHTML, inWoorden } from "@/lib/inkoopverklaring";
+import { bedragUit } from "@/lib/bedrag";
+import { maandSleutel, parseDatum } from "@/lib/factuur-periode";
+import { Blok, Cijfers, DocumentActies, IcoonKnop, Keuzes, Kop, KopKnop, Lijst, MaandGrafiek, Rij, Status, Zoekveld, euro, maandenVan, useAutoFoto } from "./Administratie";
 import { useDialoog } from "./Dialoog";
 import { A4_CANVAS } from "@/lib/pdf-a4";
 
@@ -117,7 +120,7 @@ const leegFormulier = (): Formulier => ({
   bijzonderheden: "",
 });
 
-const getalUit = (s: string) => parseInt(String(s).replace(/\D/g, "")) || 0;
+const getalUit = (s: string) => Math.round(bedragUit(String(s)) ?? 0);
 
 /**
  * Het logo als data-URI. Moet ingesloten worden en niet als adres: het document wordt in
@@ -217,6 +220,7 @@ const bestandsnaamVoor = (nummer: string, naam: string, merk: string, model: str
 
 export default function InkoopverklaringContent() {
   const { vraag } = useDialoog();
+  const foto = useAutoFoto();
   const [lijst, setLijst] = useState<Verklaring[] | null>(null);
   const [view, setView] = useState<"lijst" | "form">("lijst");
   // Welke rij open staat in de 70%-drawer. null = dicht. Een klik op een rij opent de
@@ -552,180 +556,73 @@ export default function InkoopverklaringContent() {
 
   // ── De vaste kop: titel links, de hoofdknop rechts (zelfde plek als bij Facturen) ──
   const kop = (
-    <header
-      className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
-      style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
-    >
-      <Receipt size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />
-      <h2
-        className="min-w-0 truncate text-[17px] sm:text-[19px]"
-        style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}
-      >
-        Inkoopverklaring
-      </h2>
-      <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-      <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
-        {view === "form"
-          ? (gekozen ? `Bewerken: ${gekozen.nummer}` : "Nieuwe verklaring")
-          : "Bewijsstuk bij inkoop van een particulier"}
-      </p>
-      <div className="ml-auto flex items-center gap-2">
-        {view === "form" ? (
-          <Btn variant="ghost" size="sm" onClick={() => { setView("lijst"); setGekozenId(null); setFout(""); }}>
-            ← Overzicht
-          </Btn>
-        ) : (
-          <button
-            type="button"
-            onClick={nieuw}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-all hover:opacity-90"
-            style={{ backgroundColor: T.navy, color: "#ffffff", fontFamily: T.inter }}
-          >
-            <Plus size={12} /> Nieuwe verklaring
-          </button>
-        )}
-      </div>
-    </header>
+    <Kop titel="Inkoopverklaringen" sub={view === "form" ? (gekozen ? `${gekozen.nummer} bewerken` : "Nieuwe verklaring") : "Bewijs bij de inkoop van een particulier"}>
+      {view === "form"
+        ? <KopKnop licht onClick={() => { setView("lijst"); setGekozenId(null); setFout(""); }}>Terug naar het overzicht</KopKnop>
+        : <KopKnop onClick={nieuw}><Plus size={15} /> Nieuwe verklaring</KopKnop>}
+    </Kop>
   );
 
   // ── Lijstweergave: inklapbare rijen, zoals de facturenpagina ──
   if (view === "lijst") {
+    const alle = lijst ?? [];
+    const jaar = new Date().getFullYear();
+    const ditJaar = alle.filter((v) => parseDatum(v.datum)?.getFullYear() === jaar);
+    const totaal = (l: Verklaring[]) => l.reduce((s, v) => s + (Number(v.bedrag) || 0), 0);
+    const teBetalen = alle.filter((v) => !v.archief_op);
+    const inMaand = (m: string) => ditJaar.filter((v) => maandSleutel(parseDatum(v.datum)!) === m);
     return (
       <>
-      <div style={{ minHeight: "100%" }}>
+      <div>
         {kop}
-        <div className="px-4 md:px-6 xl:px-8 py-4 md:py-6" style={{ maxWidth: 1240, margin: "0 auto" }}>
-          {fout && <div className="mb-4"><Foutmelding>{fout}</Foutmelding></div>}
-
-          {/* Tabs Actueel / Archief + zoekbalk */}
-          {(lijst?.length ?? 0) > 0 && (
-            <div className="flex flex-wrap items-center gap-3 mb-4">
-              <div className="flex items-center gap-1.5">
-                {([
-                  { key: "actueel", label: `Actueel (${aantalActueel})` },
-                  { key: "archief", label: `Archief (${aantalArchief})` },
-                ] as const).map(({ key, label }) => (
-                  <button
-                    key={key}
-                    onClick={() => { setTab(key); setDrawerId(null); }}
-                    className="px-3.5 py-1.5 text-xs font-semibold transition-all"
-                    style={{
-                      backgroundColor: tab === key ? T.navy : T.paper,
-                      color: tab === key ? "#ffffff" : T.ink(0.55),
-                      border: `1px solid ${tab === key ? T.navy : T.line}`,
-                      fontFamily: T.inter,
-                      borderRadius: 999,
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="relative flex-1" style={{ maxWidth: 360, minWidth: 220 }}>
-                <Search
-                  size={13}
-                  color={T.ink(0.3)}
-                  style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
-                />
-                <input
-                  value={zoek}
-                  onChange={(e) => setZoek(e.target.value)}
-                  placeholder="Zoek op nummer, naam of kenteken…"
-                  style={{ ...inputStijl, padding: "8px 10px 8px 28px", fontSize: 12.5, backgroundColor: T.paper }}
-                />
-              </div>
-            </div>
-          )}
-
+        <div className="px-4 md:px-8 py-5 flex flex-col gap-4">
+          {fout && <Foutmelding>{fout}</Foutmelding>}
           {lijst === null ? (
             <div className="flex justify-center py-24"><Spinner size={22} /></div>
-          ) : lijst.length === 0 ? (
-            <Empty
-              icon={<Receipt size={30} style={{ color: T.ink(0.2) }} />}
-              title="Nog geen inkoopverklaringen"
-              body="Maak de eerste aan via de knop rechtsboven. Je krijgt een nummer (INK-2026-001) en kunt het document afdrukken of als PDF opslaan om te laten ondertekenen."
-            />
-          ) : zichtbaar.length === 0 ? (
-            tab === "archief" && !zoek.trim() ? (
-              <Empty
-                icon={<Archive size={30} style={{ color: T.ink(0.2) }} />}
-                title="Het archief is nog leeg"
-                body="Zodra je bij een verklaring op de archief-knop klikt (betaling overgemaakt), komt hij hier te staan. Alles blijft vindbaar en printbaar."
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center py-20" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}` }}>
-                <p className="text-sm font-semibold" style={{ color: T.navy, fontFamily: T.play }}>Niets gevonden</p>
-                <p className="text-xs mt-1" style={{ color: T.ink(0.62), fontFamily: T.inter }}>Probeer een andere zoekterm{tab === "actueel" && aantalArchief > 0 ? " — of kijk in het archief" : ""}.</p>
-              </div>
-            )
+          ) : alle.length === 0 ? (
+            <Empty icon={<Receipt size={30} color={T.ink(0.3)} />} title="Nog geen inkoopverklaringen" body="Maak de eerste met de knop Nieuwe verklaring. Daarna kun je hem afdrukken en laten ondertekenen." />
           ) : (
-            <div className="flex flex-col gap-2">
-              {zichtbaar.map((v) => {
-                const voertuig = [v.merk, v.model, v.bouwjaar].filter(Boolean).join(" ");
-                return (
-                  <div key={v.id} style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
-                    {/* Rijkop: nummer · verkoper + badge, bedrag rechts. Klik = drawer open. */}
-                    <button
-                      onClick={() => setDrawerId(drawerId === v.id ? null : v.id)}
-                      className="w-full flex items-center gap-4 px-5 py-4 text-left transition-all hover:bg-gray-50"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                          <p className="text-sm font-bold" style={{ color: T.navy, fontFamily: T.play }}>
-                            {v.nummer} · {v.verkoper_naam || "Naamloos"}
-                          </p>
-                          <span
-                            className="text-[10px] px-2 py-0.5 font-semibold"
-                            style={{
-                              backgroundColor: v.particulier ? "#f1f5f9" : "#dbeafe",
-                              color: v.particulier ? "#64748b" : "#1d4ed8",
-                              fontFamily: T.inter,
-                            }}
-                          >
-                            {v.particulier ? "Particulier" : "Bedrijf"}
-                          </span>
-                          {v.archief_op && (
-                            <span
-                              className="text-[10px] px-2 py-0.5 font-semibold inline-flex items-center gap-1"
-                              style={{ backgroundColor: "#dcfce7", color: "#15803d", fontFamily: T.inter }}
-                            >
-                              <Check size={10} /> Betaald · archief
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
-                          {voertuig}
-                          {v.kenteken ? ` · ${v.kenteken.toUpperCase()}` : ""}
-                        </p>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-sm font-bold" style={{ fontFamily: T.play, color: T.navy }}>
-                          {v.bedrag ? fmt(v.bedrag) : "—"}
-                        </p>
-                        <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
-                          {v.datum} · {v.betaalwijze === "contant" ? "Contant" : v.betaalwijze === "inruil" ? "Inruil" : "Bank"}
-                        </p>
-                      </div>
-                      <span
-                        className="ml-2 flex-shrink-0 inline-flex items-center justify-center transition-all"
-                        style={{
-                          width: 30,
-                          height: 30,
-                          color: drawerId === v.id ? T.paper : T.ink(0.4),
-                          backgroundColor: drawerId === v.id ? T.navy : T.wash,
-                          border: `1px solid ${drawerId === v.id ? T.navy : T.line}`,
-                          borderRadius: "var(--radius-control, 10px)",
-                        }}
-                        aria-hidden="true"
-                        title={drawerId === v.id ? "Detail sluiten" : "Detail openen in paneel"}
-                      >
-                        <PanelRightOpen size={14} />
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            <>
+              <Cijfers items={[
+                { label: `Ingekocht in ${jaar}`, waarde: euro(totaal(ditJaar)), sub: `${ditJaar.length} ${ditJaar.length === 1 ? "auto" : "auto's"}` },
+                { label: "Gemiddelde inkoopprijs", waarde: euro(ditJaar.length ? totaal(ditJaar) / ditJaar.length : 0), sub: `In ${jaar}` },
+                { label: "Nog niet afgerond", waarde: euro(totaal(teBetalen)), sub: `${teBetalen.length} ${teBetalen.length === 1 ? "verklaring" : "verklaringen"} niet als betaald gemarkeerd` },
+                { label: "Nog niet gemaild", waarde: String(alle.filter((v) => !v.gemaild_op).length), sub: "Verkoper heeft geen kopie per mail" },
+              ]} />
+              <Blok titel={`Ingekocht per maand in ${jaar}`} sub="Bedragen op de inkoopverklaringen">
+                <MaandGrafiek hoogte={120} reeksen={[{ naam: "Ingekocht", kleur: T.blauw }]} punten={maandenVan(jaar).map((m) => ({ sleutel: m, waarden: [totaal(inMaand(m))] }))} />
+              </Blok>
+              <Keuzes gekozen={tab} kies={(t) => { setTab(t); setDrawerId(null); }} opties={[
+                { id: "actueel", label: "Actueel", aantal: aantalActueel },
+                { id: "archief", label: "Betaald", aantal: aantalArchief },
+              ]} />
+              <Zoekveld waarde={zoek} zet={setZoek} plaats="Zoek naam, kenteken of nummer" />
+              {zichtbaar.length === 0 ? (
+                <Empty icon={<Receipt size={30} color={T.ink(0.3)} />} title="Geen verklaringen gevonden" body={tab === "actueel" ? "Kijk bij Betaald of kies een andere zoekterm." : "Hier komen verklaringen die je als betaald markeert."} />
+              ) : (
+                <Lijst>
+                  {zichtbaar.map((v) => (
+                    <Rij
+                      key={v.id}
+                      foto={foto(v.kenteken)}
+                      titel={[v.merk, v.model, v.bouwjaar].filter(Boolean).join(" ") || "Auto"}
+                      sub={[v.verkoper_naam || "Naamloos", v.kenteken?.toUpperCase(), v.nummer].filter(Boolean).join(" · ")}
+                      status={
+                        <>
+                          {v.archief_op && <Status kleur="#166534" vlak={T.tintGroen}>Betaald</Status>}
+                          <Status kleur={v.particulier ? "#475569" : T.blauw} vlak={v.particulier ? "#eef1f5" : T.tintBlauw}>{v.particulier ? "Particulier" : "Bedrijf"}</Status>
+                          {v.gemaild_op && <Status kleur="#166534" vlak={T.tintGroen}>Gemaild</Status>}
+                        </>
+                      }
+                      bedrag={v.bedrag ? euro(v.bedrag) : "Geen bedrag"}
+                      rechts={v.datum}
+                      open={drawerId === v.id}
+                      onClick={() => setDrawerId(v.id)}
+                    />
+                  ))}
+                </Lijst>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -799,11 +696,11 @@ function VerklaringDrawer({
           </p>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] px-2 py-0.5 font-semibold" style={{ backgroundColor: v.particulier ? "#f1f5f9" : "#dbeafe", color: v.particulier ? "#64748b" : "#1d4ed8", fontFamily: T.inter }}>
+              <span className="text-[10px] px-2 py-0.5 font-semibold rounded-full" style={{ backgroundColor: v.particulier ? "#f1f5f9" : "#dbeafe", color: v.particulier ? "#64748b" : "#1d4ed8", fontFamily: T.inter }}>
                 {v.particulier ? "Particulier" : "Bedrijf"}
               </span>
               {v.archief_op && (
-                <span className="text-[10px] px-2 py-0.5 font-semibold inline-flex items-center gap-1" style={{ backgroundColor: "#dcfce7", color: "#15803d", fontFamily: T.inter }}>
+                <span className="text-[10px] px-2 py-0.5 font-semibold rounded-full inline-flex items-center gap-1" style={{ backgroundColor: "#dcfce7", color: "#15803d", fontFamily: T.inter }}>
                   <Check size={10} /> Betaald · archief
                 </span>
               )}
@@ -860,70 +757,21 @@ function VerklaringDrawer({
                 verkoper en een kopie met watermerk voor je eigen administratie. Het
                 bedrag staat er in cijfers én voluit op, met de handtekeningvelden.
               </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button onClick={() => afdrukkenRij(v)} disabled={!!rijBezig[v.id]}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{ backgroundColor: T.navy, fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)", boxShadow: "0 6px 16px -8px rgba(0,19,55,0.5)" }}
-                  title="Print een origineel (voor de verkoper) én een kopie (voor onze administratie)"
-                >
-                  <Printer size={14} />
-                  {rijBezig[v.id] === "print" ? "Voorbereiden..." : "Afdrukken"}
-                  <span className="hidden sm:inline opacity-60 font-normal">· origineel + kopie</span>
-                </button>
-                <button onClick={() => pdfRij(v)} disabled={!!rijBezig[v.id]}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{ backgroundColor: T.paper, color: "#334155", border: `1px solid ${T.line}`, fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)" }}
-                >
-                  <Download size={14} />
-                  {rijBezig[v.id] === "pdf" ? "PDF maken..." : "PDF"}
-                </button>
-                <button onClick={() => mailRij(v)} disabled={!!rijBezig[v.id]}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{ backgroundColor: v.gemaild_op ? "#15803d" : "#1d4ed8", fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)", boxShadow: "0 6px 16px -8px rgba(29,78,216,0.5)" }}
-                  title="Mail het kopie-exemplaar met een begeleidend bericht naar de verkoper"
-                >
-                  <Send size={14} />
-                  {rijBezig[v.id] === "mail" ? "Versturen..." : v.gemaild_op ? "Verstuurd" : "Verstuur verklaring"}
-                </button>
-                {v.archief_op ? (
-                  <button onClick={() => archiveer(v, true)} disabled={!!rijBezig[v.id]}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                    style={{ backgroundColor: T.paper, color: "#334155", border: `1px solid ${T.line}`, fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)" }}
-                    title="Terug naar de actuele lijst"
-                  >
-                    <Undo2 size={14} />
-                    {rijBezig[v.id] === "archief" ? "Bezig..." : "Terug naar actueel"}
-                  </button>
-                ) : (
-                  <button onClick={() => archiveer(v)} disabled={!!rijBezig[v.id]}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                    style={{ backgroundColor: "#f0fdf4", color: "#15803d", border: "1px solid rgba(21,128,61,0.3)", fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)" }}
-                    title="Betaling overgemaakt? Dan mag de verklaring het archief in"
-                  >
-                    <Archive size={14} />
-                    {rijBezig[v.id] === "archief" ? "Bezig..." : "Betaald → archief"}
-                  </button>
-                )}
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <button onClick={() => openen(v)} aria-label="Verklaring bewerken" title="Bewerken"
-                    className="inline-flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5"
-                    style={{ width: 38, height: 38, color: T.navy, backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button onClick={() => verwijderRij(v)} aria-label="Verklaring verwijderen" title="Verwijderen"
-                    className="inline-flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5"
-                    style={{ width: 38, height: 38, color: T.rood, backgroundColor: T.paper, border: "1px solid #fecaca", borderRadius: "var(--radius-control, 10px)" }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-              {v.gemaild_op && (
-                <p className="mt-2.5 text-[11px] font-medium" style={{ color: "#15803d", fontFamily: T.inter }}>
-                  ✓ Gemaild op {new Date(v.gemaild_op).toLocaleString("nl-NL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} naar {v.verkoper_email}
-                </p>
-              )}
+              <DocumentActies
+                mailLabel="Verklaring mailen"
+                verstuurd={v.gemaild_op ? `Gemaild op ${new Date(v.gemaild_op).toLocaleDateString("nl-NL")}` : undefined}
+                onMail={() => mailRij(v)}
+                onPrint={() => afdrukkenRij(v)}
+                onPdf={() => pdfRij(v)}
+                bezig={rijBezig[v.id]}
+              >
+                <IcoonKnop label="Verklaring bewerken" onClick={() => openen(v)}><Pencil size={15} /></IcoonKnop>
+                <IcoonKnop label="Verklaring verwijderen" rood onClick={() => verwijderRij(v)}><Trash2 size={15} /></IcoonKnop>
+              </DocumentActies>
+              <button type="button" onClick={() => archiveer(v, !!v.archief_op)} disabled={!!rijBezig[v.id]} className="mt-2 w-full inline-flex items-center justify-center gap-2 text-[13px] font-semibold disabled:opacity-50" style={{ minHeight: 42, color: v.archief_op ? T.navy : "#166534", backgroundColor: v.archief_op ? T.paper : "#f0fdf4", border: `1px solid ${v.archief_op ? T.line2 : "#bbf7d0"}` }}>
+                {v.archief_op ? <Undo2 size={15} /> : <Archive size={15} />}
+                {rijBezig[v.id] === "archief" ? "Bezig…" : v.archief_op ? "Terug naar actueel" : "Markeer als betaald"}
+              </button>
             </div>
           </div>
         </div>

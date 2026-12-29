@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useDialoog } from "./Dialoog";
 import { toonBedrag, bedragUit, AUTO_ONDERGRENS } from "@/lib/bedrag";
-import { genereerContractHTML, type ContractGegevens } from "@/lib/consignatie-contract";
+import { genereerContractHTML, vergoedingVan, type ContractGegevens } from "@/lib/consignatie-contract";
 import { A4_CANVAS } from "@/lib/pdf-a4";
 
 type Cosignatie = {
@@ -64,7 +64,8 @@ const PLATFORMS: Record<string, string> = {
 };
 
 const STANDAARD = { fee: 10, looptijd: 6, uitbetaling: 0, terugname: 50 } as const;
-const getal = (w: unknown) => Number(String(w ?? "").replace(/[^0-9.,-]/g, "").replace(",", ".")) || 0;
+/** "16.000" is zestienduizend, niet zestien. */
+const getal = (w: unknown) => bedragUit(w == null ? null : String(w)) ?? 0;
 
 const S = {
   label: { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
@@ -111,7 +112,7 @@ function contractGegevens(c: Cosignatie, nummer: string): ContractGegevens {
     vraagprijs: getal(c.vraagprijs),
     bodemprijs: getal(c.bodemprijs),
     fee_vast: getal(c.fee_vast),
-    fee_percentage: getal(c.fee_percentage) || STANDAARD.fee,
+    fee_percentage: vergoedingVan(c).percentage,
     looptijd_maanden: getal(c.looptijd_maanden) || STANDAARD.looptijd,
     uitbetaling_dagen: c.uitbetaling_dagen == null ? STANDAARD.uitbetaling : getal(c.uitbetaling_dagen),
     terugname_kosten: c.terugname_kosten == null ? STANDAARD.terugname : getal(c.terugname_kosten),

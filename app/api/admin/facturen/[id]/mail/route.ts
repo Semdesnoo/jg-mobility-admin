@@ -1,13 +1,14 @@
 import { NextRequest } from "next/server";
 import { Resend } from "resend";
 import sql from "@/lib/db";
-import { factuurMail, bedankMail, reviewMail, type MailGegevens } from "@/lib/mail-sjabloon";
+import { bedankMail, mailGegevens } from "@/lib/mail-sjabloon";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Verstuurt de factuurmail of de bedankmail naar de klant.
+ * Verstuurt de bedankmail met reviewvraag naar de klant, naar keuze met de factuur erbij.
+ * Een klant krijgt per factuur hoogstens één mail; oude factuur- en reviewmails tellen mee.
  *
  * TWEE FOUTEN DIE HIER ZATEN
  *
@@ -106,15 +107,10 @@ function maakAfzender(waarde: string | undefined): { afzender: string; melding?:
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { pdfBase64, type } = await req.json().catch(() => ({}));
-  const isBedankt = type === "bedankt";
-  // De reviewmail heeft geen PDF-bijlage: er hoort geen factuur bij een reviewverzoek.
-  const isReview = type === "review";
-  const kolom = isReview
-    ? "reviewmail_verstuurd_op"
-    : isBedankt
-      ? "bedankmail_verstuurd_op"
-      : "factuurmail_verstuurd_op";
+  const { pdfBase64, metFactuur } = await req.json().catch(() => ({}));
+  if (typeof metFactuur !== "boolean") {
+    return Response.json({ error: "Dit scherm is verouderd. Ververs de pagina en probeer het opnieuw." }, { status: 400 });
+  }
 
   // Dezelfde schoonmaak als bij de afzender: ook in de sleutel sluipt bij het plakken
   // makkelijk een onzichtbaar teken of een spatie mee, en dan weigert de mailserver alles.
@@ -132,7 +128,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // vaste adres ging in plaats van vanaf de instelling.
     console.warn(`[factuurmail] ${melding}. Er wordt verstuurd vanaf ${STANDAARD_AFZENDER}.`);
   }
-  if (!pdfBase64 && !isReview) {
+  if (metFactuur && (typeof pdfBase64 !== "string" || !pdfBase64)) {
     return Response.json({ error: "De PDF ontbreekt. Probeer het opnieuw." }, { status: 400 });
   }
 
@@ -147,27 +143,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
   }
 
-  // Prijzen zijn incl. btw, dus het totaal is wat de klant betaalt. Moet gelijk zijn aan
-  // het eindtotaal op de PDF.
-  let totaal = Number(f.verkoopprijs) || 0;
-  try {
-    const regels = JSON.parse((f.regels as string) || "[]");
-    totaal += regels.reduce((s: number, r: { prijs: string }) => s + (Number(r.prijs) || 0), 0);
-  } catch {
-    /* dan alleen de verkoopprijs */
-  }
-
-  const gegevens: MailGegevens = {
-    klant_naam: (f.klant_naam as string) ?? "",
-    factuur_nr: (f.factuur_nr as string) ?? "",
-    voertuig: [f.auto_merk, f.auto_model, f.auto_bouwjaar ? `(${f.auto_bouwjaar})` : ""]
-      .filter(Boolean)
-      .join(" "),
-    kenteken: (f.auto_kenteken as string) ?? "",
-    totaal,
-    vervaldatum: (f.vervaldatum as string) ?? "",
-    betaalwijze: (f.betaalwijze as string) ?? "bank",
-  };
+  const gegevens = mailGegevens(f, metFactuur);
 
   // ── De grendel. Claim het verzendmoment vóór we iets versturen. ──
   //
@@ -176,20 +152,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const nu = new Date().toISOString();
   let geclaimd;
   try {
-    geclaimd = isReview
-      ? await sql`
-          UPDATE facturen SET reviewmail_verstuurd_op = ${nu}
-          WHERE id = ${id} AND (reviewmail_verstuurd_op IS NULL OR reviewmail_verstuurd_op = '')
-          RETURNING id`
-      : isBedankt
-        ? await sql`
-            UPDATE facturen SET bedankmail_verstuurd_op = ${nu}
-            WHERE id = ${id} AND (bedankmail_verstuurd_op IS NULL OR bedankmail_verstuurd_op = '')
-            RETURNING id`
-        : await sql`
-            UPDATE facturen SET factuurmail_verstuurd_op = ${nu}
-            WHERE id = ${id} AND (factuurmail_verstuurd_op IS NULL OR factuurmail_verstuurd_op = '')
-            RETURNING id`;
+    geclaimd = await sql`
+      UPDATE facturen SET bedankmail_verstuurd_op = ${nu}
+      WHERE id = ${id}
+        AND COALESCE(bedankmail_verstuurd_op, '') = ''
+        AND COALESCE(factuurmail_verstuurd_op, '') = ''
+        AND COALESCE(reviewmail_verstuurd_op, '') = ''
+      RETURNING id`;
   } catch {
     return Response.json(
       { error: "Kon niet vastleggen dat de mail verstuurd wordt. Probeer het zo nog een keer." },
@@ -198,11 +167,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (geclaimd.length === 0) {
-    const al = (f[kolom] as string) ?? "";
+    const al = String(f.bedankmail_verstuurd_op || f.factuurmail_verstuurd_op || f.reviewmail_verstuurd_op || "");
     const wanneer = al ? new Date(al).toLocaleString("nl-NL") : "eerder";
     return Response.json(
       {
-        error: `Deze mail is al verstuurd op ${wanneer}. Een klant twee keer dezelfde mail sturen komt onprofessioneel over; wil je hem toch opnieuw versturen, draai de verzending dan eerst terug.`,
+        error: `Deze klant kreeg al een mail op ${wanneer}. Ververs de pagina en kies "Toch opnieuw versturen" als er echt nog een mail uit moet.`,
         alVerstuurd: true,
         verstuurd_op: al,
       },
@@ -212,20 +181,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   /** De claim terugdraaien als het versturen niet lukt — anders blijft hij op "verstuurd" staan. */
   const geefVrij = async () => {
-    if (isReview) {
-      await sql`UPDATE facturen SET reviewmail_verstuurd_op = NULL WHERE id = ${id}`.catch(() => null);
-    } else if (isBedankt) {
-      await sql`UPDATE facturen SET bedankmail_verstuurd_op = NULL WHERE id = ${id}`.catch(() => null);
-    } else {
-      await sql`UPDATE facturen SET factuurmail_verstuurd_op = NULL WHERE id = ${id}`.catch(() => null);
-    }
+    await sql`UPDATE facturen SET bedankmail_verstuurd_op = NULL WHERE id = ${id}`.catch(() => null);
   };
 
-  const { onderwerp, html, tekst } = isReview
-    ? reviewMail(gegevens)
-    : isBedankt
-      ? bedankMail(gegevens)
-      : factuurMail(gegevens);
+  const { onderwerp, html, tekst } = bedankMail(gegevens);
 
   try {
     const resend = new Resend(apiKey);
@@ -242,19 +201,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // De platte-tekstversie gaat mee. Een mail met alleen HTML is voor spamfilters een
       // signaal op zich: echte post van bedrijven stuurt allebei mee, bulkmail vaak niet.
       text: tekst,
-      // Reviewmail heeft geen bijlage; de andere twee sturen de factuur-PDF mee.
-      ...(isReview
-        ? {}
-        : {
-            attachments: [
-              {
-                filename: isBedankt
-                  ? `Factuur-${gegevens.factuur_nr}-betaald.pdf`
-                  : `Factuur-${gegevens.factuur_nr}.pdf`,
-                content: pdfBase64,
-              },
-            ],
-          }),
+      ...(metFactuur && {
+        attachments: [{ filename: `Factuur-${gegevens.factuur_nr}${gegevens.betaald ? "-betaald" : ""}.pdf`, content: pdfBase64 }],
+      }),
     });
 
     if (error || !data?.id) {
@@ -267,7 +216,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
     }
 
-    return Response.json({ ok: true, verstuurd_op: nu, bericht_id: data.id });
+    // De mail is weg. Lukt deze update niet, dan mag dat de mail niet vrijgeven.
+    const verzonden = metFactuur
+      ? await sql`UPDATE facturen SET status = 'verzonden' WHERE id = ${id} AND status = 'concept' RETURNING id`.catch(() => [])
+      : [];
+    return Response.json({ ok: true, verstuurd_op: nu, status: verzonden.length ? "verzonden" : f.status, bericht_id: data.id });
   } catch (err) {
     await geefVrij();
     return Response.json(

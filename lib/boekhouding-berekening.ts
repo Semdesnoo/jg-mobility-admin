@@ -1,3 +1,5 @@
+import { boekDatum, maandSleutel } from "./factuur-periode";
+
 export type VerkoopBoeking = {
   id: string;
   status: string;
@@ -136,4 +138,52 @@ export function berekenBoekhouding({
       verwachteVergoeding: rond(verwachteVergoeding),
     },
   };
+}
+
+export type MaandCijfers = {
+  /** "2026-07", of leeg als de factuur geen leesbare datum heeft. */
+  maand: string;
+  omzet: number;
+  kostprijs: number;
+  kosten: number;
+  winst: number;
+  btw: number;
+  verkocht: number;
+  zonderInkoop: number;
+  /** Bedrijfskosten zonder btw per soort. Auto-inkoop zit al in de kostprijs. */
+  categorieen: Record<string, number>;
+};
+
+/** Dezelfde berekening als hierboven, per maand van de factuurdatum. */
+export function berekenPerMaand({ verkopen, inkopen }: { verkopen: VerkoopBoeking[]; inkopen: InkoopBoeking[] }): MaandCijfers[] {
+  const groepen = new Map<string, { verkopen: VerkoopBoeking[]; inkopen: InkoopBoeking[] }>();
+  const groep = (boeking: { datum: string; vervaldatum: string }) => {
+    const d = boekDatum(boeking);
+    const sleutel = d ? maandSleutel(d) : "";
+    if (!groepen.has(sleutel)) groepen.set(sleutel, { verkopen: [], inkopen: [] });
+    return groepen.get(sleutel)!;
+  };
+  for (const v of verkopen) if (definitief(v.status)) groep(v).verkopen.push(v);
+  for (const i of inkopen) groep(i).inkopen.push(i);
+
+  return [...groepen].map(([maand, g]) => {
+    const c = berekenBoekhouding({ ...g, consignaties: [] });
+    const categorieen: Record<string, number> = {};
+    for (const i of g.inkopen) {
+      const soort = i.categorie.trim() || "Overig";
+      if (soort.toLowerCase() === "auto-inkoop") continue;
+      categorieen[soort] = rond((categorieen[soort] ?? 0) + Math.max(i.bedragIncl - Math.max(i.btwBedrag, 0), 0));
+    }
+    return {
+      maand,
+      omzet: c.resultaat.omzetExclBtw,
+      kostprijs: c.resultaat.kostprijsAutos,
+      kosten: c.resultaat.bedrijfskostenExclBtw,
+      winst: c.resultaat.nettowinst,
+      btw: c.btw.saldo,
+      verkocht: g.verkopen.length,
+      zonderInkoop: g.verkopen.filter((v) => !v.inkoopBekend).length,
+      categorieen,
+    };
+  }).sort((a, b) => a.maand.localeCompare(b.maand));
 }

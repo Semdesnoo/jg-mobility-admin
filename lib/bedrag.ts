@@ -77,3 +77,15 @@ export function toonBedrag(
 
 /** Ondergrens voor autoprijzen: daaronder is het geen autoprijs maar een schrijfwijze die we niet snappen. */
 export const AUTO_ONDERGRENS = 100;
+
+/** Factuurbedrag inclusief btw: de auto plus de extra regels. Moet gelijk zijn aan het eindtotaal op de PDF. */
+export function factuurTotaal(f: { verkoopprijs?: unknown; regels?: unknown }): number {
+  let totaal = Number(f.verkoopprijs) || 0;
+  try {
+    const regels: { prijs?: unknown }[] = typeof f.regels === "string" ? JSON.parse(f.regels || "[]") : Array.isArray(f.regels) ? f.regels : [];
+    totaal += regels.reduce((s, r) => s + (Number(r.prijs) || 0), 0);
+  } catch {
+    /* onleesbare regels: dan alleen de auto */
+  }
+  return totaal;
+}

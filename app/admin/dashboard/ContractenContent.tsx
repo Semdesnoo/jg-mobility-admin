@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { FileSignature, Printer, Download, Search, Check, AlertTriangle, Send, X, Pencil, Trash2, PanelRightOpen, FileText } from "lucide-react";
+import { FileSignature, Check, AlertTriangle, X } from "lucide-react";
 import {
-  T, micro, klein, Field, inputStijl, Spinner, Empty, Foutmelding,
+  T, klein, Field, inputStijl, Spinner, Empty, Foutmelding,
 } from "./inkoop/ui";
-import { genereerContractHTML, type ContractGegevens } from "@/lib/consignatie-contract";
+import { genereerContractHTML, vergoedingVan, type ContractGegevens } from "@/lib/consignatie-contract";
+import { bedragUit } from "@/lib/bedrag";
+import { BalkRijen, Blok, Cijfers, DocumentActies, Keuzes, Kop, Lijst, Rij, Status, Zoekveld, euro, useAutoFoto } from "./Administratie";
 import { useDialoog } from "./Dialoog";
 import { A4_CANVAS } from "@/lib/pdf-a4";
 
@@ -50,7 +52,8 @@ type Cosignatie = {
  */
 const STANDAARD = { fee: 10, looptijd: 6, uitbetaling: 0, terugname: 50 } as const;
 
-const getal = (w: unknown) => Number(String(w ?? "").replace(/[^0-9.,-]/g, "").replace(",", ".")) || 0;
+/** "16.000" is zestienduizend, niet zestien. */
+const getal = (w: unknown) => bedragUit(w == null ? null : String(w)) ?? 0;
 
 /**
  * Het logo als data-URI. Moet ingesloten worden en niet als adres: het document wordt in
@@ -142,7 +145,17 @@ async function pdfBase64Van(html: string): Promise<string> {
   }
 }
 
+type Fase = "maken" | "mailen" | "klaar";
+const faseVan = (c: Cosignatie): Fase => (!c.contract_nr ? "maken" : !c.contract_gemaild_op ? "mailen" : "klaar");
+const FASE: Record<Fase, { label: string; kleur: string; vlak: string }> = {
+  maken: { label: "Contract maken", kleur: "#92400e", vlak: T.tintAmber },
+  mailen: { label: "Nog niet gemaild", kleur: T.blauw, vlak: T.tintBlauw },
+  klaar: { label: "Gemaild", kleur: "#166534", vlak: T.tintGroen },
+};
+
 export default function ContractenContent() {
+  const [filter, setFilter] = useState<Fase | "alles">("alles");
+  const foto = useAutoFoto();
   const [lijst, setLijst] = useState<Cosignatie[] | null>(null);
   const [fout, setFout] = useState("");
   const [zoek, setZoek] = useState("");
@@ -172,13 +185,13 @@ export default function ContractenContent() {
   const zichtbaar = useMemo(() => {
     const term = zoek.trim().toLowerCase();
     return (lijst ?? [])
-      .filter((c) => c.status !== "afgewezen")
+      .filter((c) => c.status !== "afgewezen" && (filter === "alles" || faseVan(c) === filter))
       .filter((c) =>
         !term
           ? true
           : [c.naam, c.merk, c.model, c.kenteken, c.contract_nr].join(" ").toLowerCase().includes(term)
       );
-  }, [lijst, zoek]);
+  }, [lijst, zoek, filter]);
 
   /** De rij die in de drawer staat — afgeleid van de state, anders herbouwen we op elke render. */
   const inDrawer = useMemo(() => (drawerId ? (lijst ?? []).find((c) => c.id === drawerId) ?? null : null), [drawerId, lijst]);
@@ -226,7 +239,7 @@ export default function ContractenContent() {
       bodemprijs: getal(c.bodemprijs),
       fee_vast: getal(c.fee_vast),
       looptijd_maanden: getal(c.looptijd_maanden) || STANDAARD.looptijd,
-      fee_percentage: getal(c.fee_percentage) || STANDAARD.fee,
+      fee_percentage: vergoedingVan(c).percentage,
       // Nul is hier een echte waarde ("dezelfde dag") en geen ontbrekende invoer, dus geen
       // || maar een expliciete controle.
       uitbetaling_dagen: c.uitbetaling_dagen == null ? STANDAARD.uitbetaling : getal(c.uitbetaling_dagen),
@@ -328,125 +341,59 @@ export default function ContractenContent() {
     }
   };
 
+  const alle = (lijst ?? []).filter((c) => c.status !== "afgewezen");
+  const lopend = alle.filter((c) => c.status === "lopend");
+  const aantal = (fase: Fase) => alle.filter((c) => faseVan(c) === fase).length;
+  const verwacht = lopend.reduce((s, c) => { const v = vergoedingVan(c); return s + v.vast + (getal(c.vraagprijs) * v.percentage) / 100; }, 0);
+
   return (
-    <div style={{ minHeight: "100%" }}>
-      {/* Vaste kop, zelfde vorm als de andere documentpagina's */}
-      <header
-        className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
-        style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
-      >
-        <FileSignature size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />
-        <h2
-          className="min-w-0 truncate text-[17px] sm:text-[19px]"
-          style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}
-        >
-          Consignatiecontract
-        </h2>
-        <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
-          De afspraken op papier voor auto&apos;s die je voor een ander verkoopt
-        </p>
-        <div className="ml-auto flex items-center gap-1.5">
-          <FileText size={12} style={{ color: T.ink(0.62) }} />
-          <span style={klein()}>{zichtbaar.length} consignatie{zichtbaar.length === 1 ? "" : "s"}</span>
-        </div>
-      </header>
-
-      <div className="px-4 md:px-6 xl:px-8 py-4 md:py-6" style={{ maxWidth: 1240, margin: "0 auto" }}>
-        {fout && <div className="mb-4"><Foutmelding>{fout}</Foutmelding></div>}
-
-        {/* Zoekbalk */}
-        {(lijst?.length ?? 0) > 0 && (
-          <div className="relative mb-4" style={{ maxWidth: 360 }}>
-            <Search
-              size={13}
-              color={T.ink(0.3)}
-              style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
-            />
-            <input
-              value={zoek}
-              onChange={(e) => setZoek(e.target.value)}
-              placeholder="Zoek op naam, auto, kenteken of contractnummer…"
-              style={{ ...inputStijl, padding: "8px 10px 8px 28px", fontSize: 12.5, backgroundColor: T.paper }}
-            />
-          </div>
-        )}
-
+    <div>
+      <Kop titel="Consignatiecontracten" sub="Afspraken over auto's die je voor een ander verkoopt" />
+      <div className="px-4 md:px-8 py-5 flex flex-col gap-4">
+        {fout && <Foutmelding>{fout}</Foutmelding>}
         {lijst === null ? (
           <div className="flex justify-center py-24"><Spinner size={22} /></div>
-        ) : zichtbaar.length === 0 ? (
-          <Empty
-            icon={<FileSignature size={30} color={T.ink(0.2)} />}
-            title={lijst.length === 0 ? "Nog geen consignaties" : "Niets gevonden"}
-            body={
-              lijst.length === 0
-                ? "Zodra er een auto in consignatie staat, kun je hier het contract opmaken."
-                : "Probeer een andere zoekterm."
-            }
-          />
+        ) : alle.length === 0 ? (
+          <Empty icon={<FileSignature size={30} color={T.ink(0.3)} />} title="Nog geen consignaties" body="Zodra er een auto in consignatie staat, maak je hier het contract." />
         ) : (
-          <div className="flex flex-col gap-2">
-            {zichtbaar.map((c) => {
-              const auto = [c.merk, c.model].filter(Boolean).join(" ") || "Auto";
-              const prijs = getal(c.vraagprijs);
-              const feeTekst = getal(c.fee_vast) > 0
-                ? `€ ${getal(c.fee_vast).toLocaleString("nl-NL")} vast`
-                : `${getal(c.fee_percentage) || STANDAARD.fee}% fee`;
-              return (
-                <div key={c.id} style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
-                  {/* Rijkop: auto · eigenaar + contractbadge, vraagprijs rechts. Klik = drawer open. */}
-                  <button
-                    onClick={() => setDrawerId(drawerId === c.id ? null : c.id)}
-                    className="w-full flex items-center gap-4 px-5 py-4 text-left transition-all hover:bg-gray-50"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                        <p className="text-sm font-bold" style={{ color: T.navy, fontFamily: T.play }}>
-                          {auto} · {c.naam || "Naamloos"}
-                        </p>
-                        <span
-                          className="text-[10px] px-2 py-0.5 font-semibold"
-                          style={{
-                            backgroundColor: c.contract_nr ? "#dcfce7" : "#fef3c7",
-                            color: c.contract_nr ? "#15803d" : "#b45309",
-                            fontFamily: T.inter,
-                          }}
-                        >
-                          {c.contract_nr || "Geen contract"}
-                        </span>
-                      </div>
-                      <p className="text-xs" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
-                        {[c.bouwjaar, c.kenteken?.toUpperCase(), c.km ? `${getal(c.km).toLocaleString("nl-NL")} km` : ""].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-sm font-bold" style={{ fontFamily: T.play, color: T.navy }}>
-                        {prijs > 0 ? `€${prijs.toLocaleString("nl-NL")}` : "—"}
-                      </p>
-                      <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
-                        {feeTekst}
-                      </p>
-                    </div>
-                    <span
-                      className="ml-2 flex-shrink-0 inline-flex items-center justify-center transition-all"
-                      style={{
-                        width: 30,
-                        height: 30,
-                        color: drawerId === c.id ? T.paper : T.ink(0.4),
-                        backgroundColor: drawerId === c.id ? T.navy : T.wash,
-                        border: `1px solid ${drawerId === c.id ? T.navy : T.line}`,
-                        borderRadius: "var(--radius-control, 10px)",
-                      }}
-                      aria-hidden="true"
-                      title={drawerId === c.id ? "Detail sluiten" : "Detail openen in paneel"}
-                    >
-                      <PanelRightOpen size={14} />
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <>
+            <Cijfers items={[
+              { label: "Verwachte vergoeding", waarde: euro(verwacht), sub: "Als alles voor de vraagprijs verkoopt" },
+              { label: "In verkoop", waarde: String(lopend.length), sub: `${alle.length} consignaties in totaal` },
+              { label: "Waarde in verkoop", waarde: euro(lopend.reduce((s, c) => s + getal(c.vraagprijs), 0)), sub: "Vraagprijzen bij elkaar" },
+              { label: "Zonder contract", waarde: String(aantal("maken")), sub: aantal("maken") ? "Hier staat nog niets op papier" : "Alles staat op papier", kleur: aantal("maken") ? T.rood : undefined },
+            ]} />
+            <Blok titel="Hoe ver zijn de contracten?">
+              <BalkRijen rijen={(["maken", "mailen", "klaar"] as const).map((fase) => ({ label: FASE[fase].label, waarde: aantal(fase), tekst: String(aantal(fase)), kleur: FASE[fase].kleur }))} />
+            </Blok>
+            <Keuzes<Fase | "alles"> gekozen={filter} kies={setFilter} opties={[
+              { id: "alles", label: "Alles", aantal: alle.length },
+              ...(["maken", "mailen", "klaar"] as const).map((fase) => ({ id: fase, label: FASE[fase].label, aantal: aantal(fase) })),
+            ]} />
+            <Zoekveld waarde={zoek} zet={setZoek} plaats="Zoek naam, auto of contract" />
+            {zichtbaar.length === 0 ? (
+              <Empty icon={<FileSignature size={30} color={T.ink(0.3)} />} title="Geen contracten gevonden" body="Kies een andere stap of zoekterm." />
+            ) : (
+              <Lijst>
+                {zichtbaar.map((c) => {
+                  const fase = FASE[faseVan(c)];
+                  return (
+                    <Rij
+                      key={c.id}
+                      foto={foto(c.kenteken)}
+                      titel={[c.merk, c.model].filter(Boolean).join(" ") || "Auto"}
+                      sub={[c.naam || "Naamloos", c.bouwjaar, c.kenteken?.toUpperCase(), c.contract_nr].filter(Boolean).join(" · ")}
+                      status={<Status kleur={fase.kleur} vlak={fase.vlak}>{fase.label}</Status>}
+                      bedrag={getal(c.vraagprijs) > 0 ? euro(getal(c.vraagprijs)) : "Geen prijs"}
+                      rechts={`${vergoedingVan(c).tekst} vergoeding`}
+                      open={drawerId === c.id}
+                      onClick={() => setDrawerId(c.id)}
+                    />
+                  );
+                })}
+              </Lijst>
+            )}
+          </>
         )}
       </div>
 
@@ -532,7 +479,7 @@ function ContractDrawer({
           </p>
           <div className="flex items-center justify-between gap-3">
             <span
-              className="text-[10px] px-2 py-0.5 font-semibold"
+              className="text-[10px] px-2 py-0.5 font-semibold rounded-full"
               style={{
                 backgroundColor: c.contract_nr ? "#dcfce7" : "#fef3c7",
                 color: c.contract_nr ? "#15803d" : "#b45309",
@@ -546,9 +493,7 @@ function ContractDrawer({
                 {prijs > 0 ? `€${prijs.toLocaleString("nl-NL")}` : "—"}
               </p>
               <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
-                {getal(c.fee_vast) > 0
-                  ? `€ ${getal(c.fee_vast).toLocaleString("nl-NL")} vast`
-                  : `${getal(c.fee_percentage) || STANDAARD.fee}% fee`}
+                {vergoedingVan(c).tekst} vergoeding
               </p>
             </div>
           </div>
@@ -651,49 +596,14 @@ function ContractDrawer({
                 </div>
               )}
 
-              {/* Zelfde knoppenrij als bij een factuur: donkere hoofdactie + PDF + blauwe mailknop */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => doe(c, "print")}
-                  disabled={!!bezig[c.id]}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{ backgroundColor: T.navy, fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)", boxShadow: "0 6px 16px -8px rgba(0,19,55,0.5)" }}
-                  title="Print het contract om te laten ondertekenen"
-                >
-                  <Printer size={14} />
-                  {bezig[c.id] === "print" ? "Voorbereiden..." : "Afdrukken"}
-                </button>
-                <button
-                  onClick={() => doe(c, "pdf")}
-                  disabled={!!bezig[c.id]}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{
-                    backgroundColor: T.paper,
-                    color: "#334155",
-                    border: `1px solid ${T.line}`,
-                    fontFamily: T.inter,
-                    borderRadius: "var(--radius-control, 10px)",
-                  }}
-                >
-                  <Download size={14} />
-                  {bezig[c.id] === "pdf" ? "PDF maken..." : "PDF"}
-                </button>
-                <button
-                  onClick={() => mailContract(c)}
-                  disabled={!!bezig[c.id]}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                  style={{ backgroundColor: c.contract_gemaild_op ? "#15803d" : "#1d4ed8", fontFamily: T.inter, borderRadius: "var(--radius-control, 10px)", boxShadow: "0 6px 16px -8px rgba(29,78,216,0.5)" }}
-                  title="Mail het kopie-exemplaar met een begeleidend bericht naar de eigenaar"
-                >
-                  <Send size={14} />
-                  {bezig[c.id] === "mail" ? "Versturen..." : c.contract_gemaild_op ? "Verstuurd" : "Verstuur contract"}
-                </button>
-              </div>
-              {c.contract_gemaild_op && (
-                <p className="mt-2.5 text-[11px] font-medium" style={{ color: "#15803d", fontFamily: T.inter }}>
-                  ✓ Contract gemaild op {new Date(c.contract_gemaild_op).toLocaleDateString("nl-NL")} naar {c.email}
-                </p>
-              )}
+              <DocumentActies
+                mailLabel="Contract mailen"
+                verstuurd={c.contract_gemaild_op ? `Gemaild op ${new Date(c.contract_gemaild_op).toLocaleDateString("nl-NL")}` : undefined}
+                onMail={() => mailContract(c)}
+                onPrint={() => doe(c, "print")}
+                onPdf={() => doe(c, "pdf")}
+                bezig={bezig[c.id]}
+              />
               <p className="mt-2.5" style={klein()}>
                 Het contractnummer wordt bij de eerste keer aangemaakt en verandert daarna
                 niet meer — een klant hoort niet twee verschillende nummers op hetzelfde

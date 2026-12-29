@@ -56,6 +56,7 @@ export type ContractGegevens = {
   bijzondere_afspraken?: string;
 };
 
+import { bedragUit } from "./bedrag";
 import { HANDTEKENING_JIMI } from "./handtekening";
 
 const BEDRIJF = {
@@ -497,4 +498,16 @@ export function genereerContractHTML(
 ${inhoud}
 </body>
 </html>`;
+}
+
+/**
+ * De afgesproken vergoeding. Niets ingevuld betekent 10%, maar een vast bedrag met 0% is
+ * ook een echte afspraak: daar mag geen 10% bij komen.
+ */
+export function vergoedingVan(c: { fee_percentage?: unknown; fee_vast?: unknown }): { percentage: number; vast: number; tekst: string } {
+  const lees = (w: unknown) => bedragUit(w == null ? null : String(w)) ?? 0;
+  const vast = lees(c.fee_vast);
+  const percentage = lees(c.fee_percentage) || (vast > 0 ? 0 : 10);
+  const tekst = [percentage > 0 ? `${percentage}%` : "", vast > 0 ? `€ ${vast.toLocaleString("nl-NL")}` : ""].filter(Boolean).join(" + ");
+  return { percentage, vast, tekst };
 }

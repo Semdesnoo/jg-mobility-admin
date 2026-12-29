@@ -36,17 +36,14 @@ import {
   Inbox,
   Menu,
   X,
-  Printer,
-  Download,
-  Send,
-  MailCheck,
-  Star,
   StickyNote,
 } from "lucide-react";
 import DeleteButton from "./DeleteButton";
 import Dropdown from "./Dropdown";
 import SnelZoeken from "./SnelZoeken";
 import KlantenContent from "./KlantenContent";
+import FacturenLijst from "./FacturenLijst";
+import BedankmailVenster from "./BedankmailVenster";
 import AfsprakenContent from "./AfsprakenContent";
 import InkoopContent from "./InkoopContent";
 import InruilContent from "./InruilContent";
@@ -69,6 +66,7 @@ import GmailWidget from "./GmailWidget";
 import { useDialoog } from "./Dialoog";
 import { prijsTekst } from "@/lib/prijs";
 import { A4_CANVAS } from "@/lib/pdf-a4";
+import { parseDatum } from "@/lib/factuur-periode";
 
 type Tab = "dashboard" | "voorraad" | "cosignatie" | "social" | "dealerfotos" | "facturen" | "calculator" | "klanten" | "afspraken" | "inkoop" | "inruil" | "statistieken" | "merkanalyse" | "boekhouding" | "inkoopfacturen" | "inkoopverklaring" | "molibox" | "email" | "verkopers" | "aanvragen" | "taxatieaanvragen" | "contracten";
 
@@ -2061,7 +2059,7 @@ function VoorraadContent({ autos, refresh }: { autos: Auto[]; refresh: () => voi
 // ── Facturen ────────────────────────────────────────────────────
 type FactuurRegel = { omschrijving: string; prijs: string };
 
-type Factuur = {
+export type Factuur = {
   id: string;
   factuur_nr: string;
   datum: string;
@@ -2090,14 +2088,14 @@ type Factuur = {
   reviewmail_verstuurd_op?: string;
 };
 
-const FACTUUR_STATUS: Record<string, { label: string; color: string; bg: string }> = {
+export const FACTUUR_STATUS: Record<string, { label: string; color: string; bg: string }> = {
   concept:   { label: "Concept",   color: "#92400e", bg: "#fef3c7" },
   verzonden: { label: "Verzonden", color: "#1d4ed8", bg: "#dbeafe" },
   betaald:   { label: "Betaald",   color: "#15803d", bg: "#dcfce7" },
 };
 
 // Toont een opgeslagen ISO-verzendmoment als "2 juni 2026, 14:30" (leeg = nog niet verstuurd)
-const formatVerstuurd = (val?: string): string => {
+export const formatVerstuurd = (val?: string): string => {
   if (!val) return "";
   const d = new Date(val);
   if (isNaN(d.getTime())) return "";
@@ -2105,6 +2103,8 @@ const formatVerstuurd = (val?: string): string => {
     day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 };
+
+const jaarVan = (datum: string) => String(parseDatum(datum)?.getFullYear() ?? "");
 
 type FactuurForm = {
   klant_naam: string; klant_adres: string; klant_postcode: string; klant_stad: string;
@@ -2384,17 +2384,14 @@ function FacturenContent() {
   const [form, setForm] = useState<FactuurForm>(LEEG_FORM);
   const [regels, setRegels] = useState<FactuurRegel[]>(LEEG_REGELS);
   const [saving, setSaving] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [nieuwsteFactuur, setNieuwsteFactuur] = useState<Factuur | null>(null);
   const [bewerkFactuur, setBewerkFactuur] = useState<Factuur | null>(null);
   const [rdwLaden, setRdwLaden] = useState(false);
   const [rdwStatus, setRdwStatus] = useState<"idle" | "gevonden" | "niet_gevonden">("idle");
   const [adresStatus, setAdresStatus] = useState<"idle" | "bezig" | "gevonden" | "onbekend" | "mislukt">("idle");
-  const [periode, setPeriode] = useState<"alles" | "week" | "maand" | "kwartaal" | "jaar">("alles");
-  const [mailStatus, setMailStatus] = useState<Record<string, "laden" | "ok" | "fout">>({});
-  const [bedankStatus, setBedankStatus] = useState<Record<string, "laden" | "ok" | "fout">>({});
-  const [reviewStatus, setReviewStatus] = useState<Record<string, "laden" | "ok" | "fout">>({});
+  // Voor welke factuur het venster van de bedankmail open staat.
+  const [mailVoor, setMailVoor] = useState<Factuur | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<Record<string, "laden" | "ok" | "fout">>({});
   // Voorraad voor de autokiezer + welke auto gekozen is + de zoekterm daarin.
   const [autos, setAutos] = useState<VerkoopAuto[]>([]);
@@ -2566,55 +2563,24 @@ function FacturenContent() {
     }
   };
 
-  const updateStatus = async (id: string, status: string) => {
-    await fetch(`/api/admin/facturen/${id}`, {
+  const pasAan = (id: string, velden: Partial<Factuur>) => {
+    setFacturen((prev) => prev.map((f) => (f.id === id ? { ...f, ...velden } : f)));
+    setNieuwsteFactuur((prev) => (prev?.id === id ? { ...prev, ...velden } : prev));
+  };
+
+  /** Bewaart eerst en past daarna pas het scherm aan. */
+  const bewaarVelden = async (id: string, velden: Partial<Factuur>): Promise<boolean> => {
+    const res = await fetch(`/api/admin/facturen/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setFacturen((prev) => prev.map((f) => (f.id === id ? { ...f, status } : f)));
-  };
-
-  // Zet het verzendmoment direct in beeld (lijst + "nieuwste factuur"-banner) zonder refresh
-  const markVerstuurd = (
-    id: string,
-    veld: "factuurmail_verstuurd_op" | "bedankmail_verstuurd_op" | "reviewmail_verstuurd_op",
-    iso: string,
-  ) => {
-    setFacturen((prev) => prev.map((f) => (f.id === id ? { ...f, [veld]: iso } : f)));
-    setNieuwsteFactuur((prev) => (prev && prev.id === id ? { ...prev, [veld]: iso } : prev));
-  };
-
-  /** Geeft een geblokkeerde mail weer vrij. Bewust een aparte, expliciete
-   *  handeling: zo is dubbel versturen nooit een ongeluk, maar wel mogelijk
-   *  als een mail echt niet is aangekomen. */
-  const draaiVerzendingTerug = (
-    f: Factuur,
-    veld: "factuurmail_verstuurd_op" | "bedankmail_verstuurd_op" | "reviewmail_verstuurd_op",
-  ) => {
-    const wat =
-      veld === "factuurmail_verstuurd_op" ? "factuurmail" :
-      veld === "bedankmail_verstuurd_op" ? "bedankmail" : "reviewmail";
-    setBevestig({
-      titel: `Verzending van de ${wat} terugdraaien?`,
-      tekst: `De registratie wordt gewist zodat je hem opnieuw kunt versturen. De klant heeft de eerder verstuurde mail nog steeds ontvangen.`,
-      bevestigLabel: "Ja, terugdraaien",
-      kleur: "#b45309",
-      actie: () => doeDraaiVerzendingTerug(f, veld),
-    });
-  };
-
-  const doeDraaiVerzendingTerug = async (
-    f: Factuur,
-    veld: "factuurmail_verstuurd_op" | "bedankmail_verstuurd_op" | "reviewmail_verstuurd_op",
-  ) => {
-    await fetch(`/api/admin/facturen/${f.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [veld]: "" }),
-    });
-    setFacturen((prev) => prev.map((x) => (x.id === f.id ? { ...x, [veld]: "" } : x)));
-    setNieuwsteFactuur((prev) => (prev && prev.id === f.id ? { ...prev, [veld]: "" } : prev));
+      body: JSON.stringify(velden),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setMelding({ titel: "Niet opgeslagen", tekst: "De wijziging is niet opgeslagen. Probeer het opnieuw.", toon: "fout" });
+      return false;
+    }
+    pasAan(id, velden);
+    return true;
   };
 
   const verwijder = (id: string) => {
@@ -2630,7 +2596,6 @@ function FacturenContent() {
   const doeVerwijder = async (id: string) => {
     await fetch(`/api/admin/facturen/${id}`, { method: "DELETE" });
     setFacturen((prev) => prev.filter((f) => f.id !== id));
-    if (openId === id) setOpenId(null);
   };
 
   const haalLogoSrc = async (): Promise<string> => {
@@ -2763,169 +2728,39 @@ function FacturenContent() {
     }
   };
 
-  // Poort vóór het versturen: eerst de harde controles (geen mailadres / al
-  // verstuurd), daarna een "weet je het zeker?"-popup. Pas als je die bevestigt
-  // gaat de mail écht de deur uit via doeVerstuurMail.
-  const verstuurMail = (f: Factuur) => {
+  /** Opent de bedankmail. Is er al een mail weg, dan eerst bewust vrijgeven. */
+  const openBedankmail = (f: Factuur) => {
     if (!f.klant_email) {
-      setMelding({ titel: "Geen e-mailadres", tekst: "Deze factuur heeft geen e-mailadres voor de klant. Vul dit eerst in via Bewerken.", toon: "waarschuwing" });
+      setMelding({ titel: "Geen e-mailadres", tekst: "Deze factuur heeft geen e-mailadres van de klant. Vul dat eerst in via Bewerken.", toon: "waarschuwing" });
       return;
     }
-    // Harde blokkade: een klant twee keer dezelfde factuur sturen is een fout die
-    // je niet wilt kúnnen maken. Opnieuw sturen kan alleen na expliciet vrijgeven.
-    if (f.factuurmail_verstuurd_op) {
-      setMelding({
-        titel: "Factuurmail al verstuurd",
-        tekst: `Deze factuurmail is al verstuurd op ${formatVerstuurd(f.factuurmail_verstuurd_op)}. Opnieuw versturen is geblokkeerd. Gebruik "Verzending terugdraaien" als je zeker weet dat de klant hem niet heeft ontvangen.`,
-        toon: "waarschuwing",
-      });
-      return;
-    }
+    const eerder = f.bedankmail_verstuurd_op || f.factuurmail_verstuurd_op || f.reviewmail_verstuurd_op;
+    if (!eerder) return setMailVoor(f);
     setBevestig({
-      titel: "Factuur per e-mail versturen?",
-      tekst: `De factuur ${f.factuur_nr} wordt als PDF-bijlage verstuurd naar ${f.klant_email}. Dit kan niet ongedaan worden gemaakt.`,
-      bevestigLabel: "Ja, verstuur de factuur",
-      kleur: "#1d4ed8",
-      actie: () => doeVerstuurMail(f),
+      titel: "Toch nog een mail sturen?",
+      tekst: `${f.klant_naam || "Deze klant"} kreeg al een mail op ${formatVerstuurd(eerder)}. Doe dit alleen als die niet is aangekomen. Je ziet eerst nog een voorbeeld.`,
+      bevestigLabel: "Ja, maak een nieuwe mail",
+      kleur: "#b45309",
+      actie: async () => {
+        const leeg = { bedankmail_verstuurd_op: "", factuurmail_verstuurd_op: "", reviewmail_verstuurd_op: "" };
+        if (await bewaarVelden(f.id, leeg)) setMailVoor({ ...f, ...leeg });
+      },
     });
   };
 
-  const doeVerstuurMail = async (f: Factuur) => {
-    setMailStatus((prev) => ({ ...prev, [f.id]: "laden" }));
-    try {
-      const logoSrc = await haalLogoSrc();
-      // De bijlage is de KOPIE-versie ("Kopie · klant"): het origineel blijft bij ons
-      // in de administratie, de klant krijgt zijn eigen exemplaar.
-      const html = genereerFactuurHTML(f, logoSrc, { stempel: "kopie" });
-      const pdfBase64 = await factuurNaarPdfBase64(html, `Factuur-${f.factuur_nr}.pdf`);
-
-      const res = await fetch(`/api/admin/facturen/${f.id}/mail`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdfBase64 }),
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setMailStatus((prev) => ({ ...prev, [f.id]: "ok" }));
-        markVerstuurd(f.id, "factuurmail_verstuurd_op", data.verstuurd_op ?? new Date().toISOString());
-        await updateStatus(f.id, "verzonden");
-        setTimeout(() => setMailStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 4000);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Onbekende fout");
-      }
-    } catch (err) {
-      setMailStatus((prev) => ({ ...prev, [f.id]: "fout" }));
-      setMelding({ titel: "Versturen mislukt", tekst: `De factuurmail kon niet worden verstuurd: ${String(err)}`, toon: "fout" });
-      setTimeout(() => setMailStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 3000);
-    }
-  };
-
-  // Bedankmail: stuurt de factuur met "Betaald"-stempel als blijvend bewijs voor
-  // de klant. Verstuur je pas als de klant betaald heeft of de auto is opgehaald —
-  // vandaar dezelfde "weet je het zeker?"-popup vóór het versturen.
-  const verstuurBedankmail = (f: Factuur) => {
-    if (!f.klant_email) {
-      setMelding({ titel: "Geen e-mailadres", tekst: "Deze factuur heeft geen e-mailadres voor de klant. Vul dit eerst in via Bewerken.", toon: "waarschuwing" });
-      return;
-    }
-    if (f.bedankmail_verstuurd_op) {
-      setMelding({
-        titel: "Bedankmail al verstuurd",
-        tekst: `Deze bedankmail is al verstuurd op ${formatVerstuurd(f.bedankmail_verstuurd_op)}. Opnieuw versturen is geblokkeerd. Gebruik "Verzending terugdraaien" als je zeker weet dat de klant hem niet heeft ontvangen.`,
-        toon: "waarschuwing",
-      });
-      return;
-    }
-    setBevestig({
-      titel: "Bedankmail versturen?",
-      tekst: `Verstuur dit alleen als ${f.klant_naam || "de klant"} betaald heeft of de auto is opgehaald. De factuur met "Betaald"-stempel gaat naar ${f.klant_email} en de factuur wordt op "betaald" gezet.`,
-      bevestigLabel: "Ja, verstuur de bedankmail",
-      kleur: "#047857",
-      actie: () => doeVerstuurBedankmail(f),
+  const verstuurBedankmail = async (f: Factuur, metFactuur: boolean) => {
+    // De bijlage is altijd de kopie; het origineel blijft in onze administratie.
+    const pdfBase64 = metFactuur
+      ? await factuurNaarPdfBase64(genereerFactuurHTML(f, await haalLogoSrc(), { betaald: f.status === "betaald", stempel: "kopie" }), `Factuur-${f.factuur_nr}.pdf`)
+      : undefined;
+    const res = await fetch(`/api/admin/facturen/${f.id}/mail`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ metFactuur, pdfBase64 }),
     });
-  };
-
-  const doeVerstuurBedankmail = async (f: Factuur) => {
-    setBedankStatus((prev) => ({ ...prev, [f.id]: "laden" }));
-    try {
-      const logoSrc = await haalLogoSrc();
-      // Ook hier de kopie-versie mee: betaald-stempel plus "Kopie · klant".
-      const html = genereerFactuurHTML(f, logoSrc, { betaald: true, stempel: "kopie" });
-      const pdfBase64 = await factuurNaarPdfBase64(html, `Factuur-${f.factuur_nr}-betaald.pdf`);
-
-      const res = await fetch(`/api/admin/facturen/${f.id}/mail`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdfBase64, type: "bedankt" }),
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setBedankStatus((prev) => ({ ...prev, [f.id]: "ok" }));
-        markVerstuurd(f.id, "bedankmail_verstuurd_op", data.verstuurd_op ?? new Date().toISOString());
-        await updateStatus(f.id, "betaald");
-        setTimeout(() => setBedankStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 4000);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Onbekende fout");
-      }
-    } catch (err) {
-      setBedankStatus((prev) => ({ ...prev, [f.id]: "fout" }));
-      setMelding({ titel: "Versturen mislukt", tekst: `De bedankmail kon niet worden verstuurd: ${String(err)}`, toon: "fout" });
-      setTimeout(() => setBedankStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 3000);
-    }
-  };
-
-  // Reviewmail: los reviewverzoek (sterren-opmaak) voor klanten die al langer geleden
-  // kochten. Geen PDF-bijlage en raakt de factuurstatus niet — het is geen boekhoudstuk
-  // maar een vriendelijke vraag. Zelfde dubbel-verstuur-grendel als de andere mails.
-  const verstuurReviewmail = (f: Factuur) => {
-    if (!f.klant_email) {
-      setMelding({ titel: "Geen e-mailadres", tekst: "Deze factuur heeft geen e-mailadres voor de klant. Vul dit eerst in via Bewerken.", toon: "waarschuwing" });
-      return;
-    }
-    if (f.reviewmail_verstuurd_op) {
-      setMelding({
-        titel: "Reviewmail al verstuurd",
-        tekst: `Deze reviewmail is al verstuurd op ${formatVerstuurd(f.reviewmail_verstuurd_op)}. Opnieuw versturen is geblokkeerd. Gebruik "Verzending terugdraaien" als je zeker weet dat de klant hem niet heeft ontvangen.`,
-        toon: "waarschuwing",
-      });
-      return;
-    }
-    setBevestig({
-      titel: "Reviewverzoek versturen?",
-      tekst: `${f.klant_naam || "De klant"} krijgt een vriendelijke mail met de vraag om een Google-review, over de ${[f.auto_merk, f.auto_model].filter(Boolean).join(" ") || "auto"}. Er gaat geen factuur mee.`,
-      bevestigLabel: "Ja, vraag om een review",
-      kleur: "#001337",
-      actie: () => doeVerstuurReviewmail(f),
-    });
-  };
-
-  const doeVerstuurReviewmail = async (f: Factuur) => {
-    setReviewStatus((prev) => ({ ...prev, [f.id]: "laden" }));
-    try {
-      const res = await fetch(`/api/admin/facturen/${f.id}/mail`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "review" }),
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setReviewStatus((prev) => ({ ...prev, [f.id]: "ok" }));
-        markVerstuurd(f.id, "reviewmail_verstuurd_op", data.verstuurd_op ?? new Date().toISOString());
-        setTimeout(() => setReviewStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 4000);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Onbekende fout");
-      }
-    } catch (err) {
-      setReviewStatus((prev) => ({ ...prev, [f.id]: "fout" }));
-      setMelding({ titel: "Versturen mislukt", tekst: `De reviewmail kon niet worden verstuurd: ${String(err)}`, toon: "fout" });
-      setTimeout(() => setReviewStatus((prev) => { const n = { ...prev }; delete n[f.id]; return n; }), 3000);
-    }
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error ?? `Versturen mislukt (fout ${res.status}).`);
+    pasAan(f.id, { bedankmail_verstuurd_op: d.verstuurd_op, status: d.status ?? f.status });
   };
 
   const berekenTotalen = (f: Factuur) => {
@@ -3073,6 +2908,7 @@ function FacturenContent() {
   // lijst) meerenderen. Het zijn fixed overlays, dus ze verschijnen altijd bovenop.
   const modals = (
     <>
+      {mailVoor && <BedankmailVenster factuur={mailVoor} onSluit={() => setMailVoor(null)} onVerstuur={(metFactuur) => verstuurBedankmail(mailVoor, metFactuur)} />}
       {/* "Weet je het zeker?"-bevestiging (mailen, verwijderen, terugdraaien). */}
       {bevestig && (
         <div
@@ -3082,7 +2918,7 @@ function FacturenContent() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "440px", border: "1px solid rgba(0,19,55,0.1)", boxShadow: "0 24px 60px rgba(0,19,55,0.28)" }}
+            style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "440px", borderRadius: "var(--radius-card)", overflow: "hidden", border: "1px solid rgba(0,19,55,0.1)", boxShadow: "0 24px 60px rgba(0,19,55,0.28)" }}
           >
             <div className="px-6 pt-6 pb-3 flex items-start gap-3">
               <span
@@ -3135,7 +2971,7 @@ function FacturenContent() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "440px", border: "1px solid rgba(0,19,55,0.1)", boxShadow: "0 24px 60px rgba(0,19,55,0.28)" }}
+            style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "440px", borderRadius: "var(--radius-card)", overflow: "hidden", border: "1px solid rgba(0,19,55,0.1)", boxShadow: "0 24px 60px rgba(0,19,55,0.28)" }}
           >
             <div className="px-6 pt-6 pb-3 flex items-start gap-3">
               <span
@@ -3565,12 +3401,12 @@ function FacturenContent() {
   // ── Archief ─────────────────────────────────────────────────
   if (view === "archief") {
     const betaald = facturen.filter(f => f.status === "betaald");
-    const jaren = [...new Set(betaald.map(f => f.datum.split("-").at(-1) ?? ""))].filter(Boolean).sort((a, b) => b.localeCompare(a));
+    const jaren = [...new Set(betaald.map(f => jaarVan(f.datum)))].filter(Boolean).sort((a, b) => b.localeCompare(a));
     const actuelJaar = selectedJaar || jaren[0] || String(new Date().getFullYear());
     const jaarLijst = betaald
-      .filter(f => f.datum.split("-").at(-1) === actuelJaar)
+      .filter(f => jaarVan(f.datum) === actuelJaar)
       .sort((a, b) => {
-        const parse = (d: string) => { const p = d.split("-").map(Number); return new Date(p[2], p[1] - 1, p[0]).getTime(); };
+        const parse = (d: string) => parseDatum(d)?.getTime() ?? 0;
         return parse(a.datum) - parse(b.datum);
       });
     const totalen = jaarLijst.reduce((acc, f) => {
@@ -3598,7 +3434,7 @@ function FacturenContent() {
     return (
       <div>
         <PageHeader
-          title="Archief betaalde facturen"
+          title="Jaaroverzicht betaalde facturen"
           subtitle={`${betaald.length} betaalde facturen`}
           action={
             <div className="flex gap-2">
@@ -3648,7 +3484,7 @@ function FacturenContent() {
                       fontFamily: "var(--font-inter)",
                     }}
                   >
-                    {j} <span style={{ opacity: 0.6, fontSize: "11px" }}>({betaald.filter(f => f.datum.split("-").at(-1) === j).length})</span>
+                    {j} <span style={{ opacity: 0.6, fontSize: "11px" }}>({betaald.filter(f => jaarVan(f.datum) === j).length})</span>
                   </button>
                 ))}
               </div>
@@ -3670,7 +3506,7 @@ function FacturenContent() {
 
               {/* Selectie-balk */}
               {jaarLijst.length > 0 && (
-                <div className="flex items-center justify-between gap-3 mb-3 px-4 py-2.5" style={{ backgroundColor: geselecteerd.length ? "#f0fdf4" : "#ffffff", border: `1px solid ${geselecteerd.length ? "#86efac" : "rgba(0,19,55,0.07)"}` }}>
+                <div className="flex items-center justify-between gap-3 mb-3 px-4 py-2.5" style={{ backgroundColor: geselecteerd.length ? "#f0fdf4" : "#ffffff", border: `1px solid ${geselecteerd.length ? "#86efac" : "rgba(0,19,55,0.07)"}`, borderRadius: "var(--radius-control)" }}>
                   <p className="text-xs" style={{ color: "rgba(0,19,55,0.6)", fontFamily: "var(--font-inter)" }}>
                     {geselecteerd.length ? (
                       <><strong style={{ color: "#15803d" }}>{geselecteerd.length} geselecteerd</strong> · € {selectieTotaal.toLocaleString("nl-NL", { minimumFractionDigits: 2 })} — Excel/PDF exporteert alleen deze.</>
@@ -3692,7 +3528,7 @@ function FacturenContent() {
                   <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen betaalde facturen in {actuelJaar}.</p>
                 </div>
               ) : (
-                <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", overflowX: "auto" }}>
+                <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)", overflowX: "auto" }}>
                   {/* minWidth zodat de brede tabel op mobiel horizontaal scrollt i.p.v. te
                       knijpen — de globale `* { max-width:100% }` zou 'm anders afkappen. */}
                   <table className="w-full" style={{ fontFamily: "var(--font-inter)", borderCollapse: "collapse", minWidth: 820 }}>
@@ -3753,369 +3589,23 @@ function FacturenContent() {
     );
   }
 
-  // ── Periode filter ──────────────────────────────────────────
-  const gefilterdeFacturen = facturen.filter((f) => {
-    if (periode === "alles") return true;
-    const [dag, maand, jaar] = (f.datum ?? "").split("-").map(Number);
-    const datum = new Date(jaar, maand - 1, dag);
-    const nu = new Date();
-    if (periode === "week") {
-      const weekGeleden = new Date(nu); weekGeleden.setDate(nu.getDate() - 7);
-      return datum >= weekGeleden;
-    }
-    if (periode === "maand") {
-      return datum.getMonth() === nu.getMonth() && datum.getFullYear() === nu.getFullYear();
-    }
-    if (periode === "kwartaal") {
-      return Math.floor(datum.getMonth() / 3) === Math.floor(nu.getMonth() / 3) && datum.getFullYear() === nu.getFullYear();
-    }
-    if (periode === "jaar") {
-      return datum.getFullYear() === nu.getFullYear();
-    }
-    return true;
-  }).sort((a, b) => b.factuur_nr.localeCompare(a.factuur_nr)); // op nummer, nieuwste boven (ongeacht status)
-
-  // ── Lijstweergave ───────────────────────────────────────────
   return (
     <div>
-      <PageHeader
-        title="Facturen"
-        subtitle={`${gefilterdeFacturen.length} facturen`}
-        action={
-          <div className="flex gap-2">
-            <button
-              onClick={() => setView("archief")}
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-80"
-              style={{ border: "1px solid rgba(0,19,55,0.2)", color: "#001337", fontFamily: "var(--font-inter)" }}
-            >
-              Archief
-              {facturen.filter(f => f.status === "betaald").length > 0 && (
-                <span className="text-[10px] px-1.5 py-0.5 font-bold" style={{ backgroundColor: "#dcfce7", color: "#15803d" }}>
-                  {facturen.filter(f => f.status === "betaald").length}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => { setBewerkFactuur(null); setForm(LEEG_FORM); setRegels(LEEG_REGELS); setAutoKeuze(null); setAutoZoek(""); setFout(null); setView("nieuw"); }}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold transition-all hover:opacity-90"
-              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-            >
-              <Plus size={14} /> Nieuwe factuur
-            </button>
-          </div>
-        }
+      <FacturenLijst
+        facturen={facturen}
+        laden={loading}
+        nieuwste={nieuwsteFactuur}
+        bezig={Object.fromEntries(Object.entries(downloadStatus).filter(([, s]) => s === "laden").map(([id]) => [id, "pdf"]))}
+        onSluitNieuwste={() => setNieuwsteFactuur(null)}
+        onNieuw={() => { setBewerkFactuur(null); setForm(LEEG_FORM); setRegels(LEEG_REGELS); setAutoKeuze(null); setAutoZoek(""); setFout(null); setView("nieuw"); }}
+        onArchief={() => setView("archief")}
+        onPrint={printFactuur}
+        onPdf={downloadFactuur}
+        onMail={openBedankmail}
+        onStatus={(id, status) => bewaarVelden(id, { status })}
+        onBewerk={startBewerken}
+        onVerwijder={verwijder}
       />
-      <div className="p-4 md:p-8">
-        {nieuwsteFactuur && (
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3" style={{ backgroundColor: "#dcfce7", border: "1px solid #86efac", fontFamily: "var(--font-inter)" }}>
-            <div>
-              <p className="text-sm font-semibold" style={{ color: "#15803d" }}>
-                Factuur {nieuwsteFactuur.factuur_nr} aangemaakt
-              </p>
-              <p className="text-xs" style={{ color: "#166534" }}>Klik op Afdrukken om de PDF te openen.</p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              <button
-                onClick={() => printFactuur(nieuwsteFactuur)}
-                className="px-4 py-2 text-xs font-semibold"
-                style={{ backgroundColor: "#15803d", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-              >
-                Afdrukken / PDF
-              </button>
-              <button
-                onClick={() => verstuurMail(nieuwsteFactuur)}
-                disabled={mailStatus[nieuwsteFactuur.id] === "laden"}
-                className="px-4 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ backgroundColor: (mailStatus[nieuwsteFactuur.id] === "ok" || nieuwsteFactuur.factuurmail_verstuurd_op) ? "#15803d" : "#1d4ed8", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-              >
-                {mailStatus[nieuwsteFactuur.id] === "laden" ? "PDF maken..." : (mailStatus[nieuwsteFactuur.id] === "ok" || nieuwsteFactuur.factuurmail_verstuurd_op) ? "✓ Verstuurd" : "Verstuur per mail"}
-              </button>
-              <button
-                onClick={() => setNieuwsteFactuur(null)}
-                className="px-3 py-2 text-xs"
-                style={{ color: "#15803d", border: "1px solid #86efac", fontFamily: "var(--font-inter)" }}
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-        {/* Periode filter */}
-        {!loading && facturen.length > 0 && (
-          <div className="flex gap-1.5 mb-4 flex-wrap">
-            {(["week", "maand", "kwartaal", "jaar", "alles"] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => setPeriode(p)}
-                className="px-3 py-1.5 text-xs font-semibold transition-all"
-                style={{
-                  backgroundColor: periode === p ? "#001337" : "transparent",
-                  color: periode === p ? "#ffffff" : "rgba(0,19,55,0.4)",
-                  border: `1px solid ${periode === p ? "#001337" : "rgba(0,19,55,0.12)"}`,
-                  fontFamily: "var(--font-inter)",
-                }}
-              >
-                {p === "kwartaal" ? "Kwrt." : p.charAt(0).toUpperCase() + p.slice(1)}
-              </button>
-            ))}
-          </div>
-        )}
-        {loading ? (
-          <div className="flex items-center justify-center py-24">
-            <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(0,19,55,0.1)", borderTopColor: "#001337" }} />
-          </div>
-        ) : facturen.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center py-28"
-            style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}
-          >
-            <FileText size={40} style={{ color: "rgba(0,19,55,0.1)" }} />
-            <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-              Nog geen facturen
-            </p>
-            <p className="text-sm mb-5 text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-              Maak de eerste factuur aan via de knop rechtsboven.
-            </p>
-            <button
-              onClick={() => setView("nieuw")}
-              className="flex items-center gap-2 px-6 py-3 text-sm font-semibold"
-              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-            >
-              <Plus size={13} /> Eerste factuur aanmaken
-            </button>
-          </div>
-        ) : gefilterdeFacturen.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
-            <FileText size={32} style={{ color: "rgba(0,19,55,0.1)" }} />
-            <p className="text-sm font-semibold mt-4" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>Geen facturen in deze periode</p>
-            <p className="text-xs mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Kies een andere periode of maak een nieuwe factuur aan.</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {gefilterdeFacturen.map((f) => {
-              const s = FACTUUR_STATUS[f.status] ?? FACTUUR_STATUS.concept;
-              const isOpen = openId === f.id;
-              return (
-                <div
-                  key={f.id}
-                  style={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid rgba(0,19,55,0.07)",
-                    borderRadius: "var(--radius-card)",
-                    overflow: "hidden",
-                  }}
-                >
-                  <button
-                    onClick={() => setOpenId(isOpen ? null : f.id)}
-                    className="w-full flex items-center gap-4 px-5 py-4 text-left transition-all hover:bg-gray-50"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5">
-                        <p className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
-                          {f.factuur_nr} · {f.klant_naam || "Naamloos"}
-                        </p>
-                        <span
-                          className="text-[10px] px-2 py-0.5 font-semibold"
-                          style={{ backgroundColor: s.bg, color: s.color, fontFamily: "var(--font-inter)" }}
-                        >
-                          {s.label}
-                        </span>
-                      </div>
-                      <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                        {[f.auto_merk, f.auto_model, f.auto_bouwjaar].filter(Boolean).join(" ")}
-                        {f.auto_kenteken ? ` · ${f.auto_kenteken.toUpperCase()}` : ""}
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-                        €{berekenTotalen(f).eindtotaal.toLocaleString("nl-NL")}
-                      </p>
-                      <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                        {f.datum} · {f.btw_type === "marge" ? "Marge" : "21% BTW"}
-                      </p>
-                    </div>
-                    <span className="text-xs ml-2 flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)" }}>
-                      {isOpen ? "▲" : "▼"}
-                    </span>
-                  </button>
-
-                  {isOpen && (
-                    <div className="px-5 pb-5" style={{ borderTop: "1px solid rgba(0,19,55,0.06)" }}>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
-                        <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                            Details
-                          </p>
-                          <table className="w-full text-xs" style={{ fontFamily: "var(--font-inter)" }}>
-                            <tbody>
-                              {([
-                                ["Klant", f.klant_naam],
-                                ["Adres", [f.klant_adres, f.klant_postcode, f.klant_stad].filter(Boolean).join(", ")],
-                                ["E-mail", f.klant_email],
-                                ["Telefoon", f.klant_telefoon],
-                                ["Voertuig", [f.auto_merk, f.auto_model, f.auto_bouwjaar].filter(Boolean).join(" ")],
-                                ["Kenteken", f.auto_kenteken?.toUpperCase()],
-                                ["KM-stand", f.auto_km ? `${parseInt(f.auto_km).toLocaleString("nl-NL")} km` : ""],
-                              ] as [string, string][])
-                                .filter(([, v]) => v)
-                                .map(([label, val]) => (
-                                  <tr key={label}>
-                                    <td className="py-1 pr-3" style={{ color: "rgba(0,19,55,0.62)", width: "90px" }}>{label}</td>
-                                    <td className="py-1 font-semibold" style={{ color: "#001337" }}>{val}</td>
-                                  </tr>
-                                ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                            Status
-                          </p>
-                          <div className="flex flex-wrap gap-2 mb-4">
-                            {Object.entries(FACTUUR_STATUS).map(([key, val]) => (
-                              <button
-                                key={key}
-                                onClick={() => updateStatus(f.id, key)}
-                                className="px-3 py-1 text-xs font-semibold transition-all"
-                                style={{
-                                  backgroundColor: f.status === key ? val.bg : "transparent",
-                                  color: f.status === key ? val.color : "rgba(0,19,55,0.4)",
-                                  border: `1px solid ${f.status === key ? val.color : "rgba(0,19,55,0.15)"}`,
-                                  fontFamily: "var(--font-inter)",
-                                }}
-                              >
-                                {val.label}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {/* Hoofdactie: afdrukken levert origineel + kopie */}
-                            <button
-                              onClick={() => printFactuur(f)}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5"
-                              style={{ backgroundColor: "#001337", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)", boxShadow: "0 6px 16px -8px rgba(0,19,55,0.5)" }}
-                              title="Print een origineel (voor ons) én een kopie (voor de klant)"
-                            >
-                              <Printer size={14} />
-                              Afdrukken
-                              <span className="hidden sm:inline opacity-60 font-normal">· origineel + kopie</span>
-                            </button>
-
-                            <button
-                              onClick={() => downloadFactuur(f)}
-                              disabled={downloadStatus[f.id] === "laden"}
-                              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                              style={{
-                                backgroundColor: "#ffffff",
-                                color: downloadStatus[f.id] === "ok" ? "#15803d" : "#334155",
-                                border: `1px solid ${downloadStatus[f.id] === "ok" ? "#bbf7d0" : "rgba(0,19,55,0.15)"}`,
-                                fontFamily: "var(--font-inter)",
-                                borderRadius: "var(--radius-control)",
-                              }}
-                            >
-                              <Download size={14} />
-                              {downloadStatus[f.id] === "laden" ? "PDF maken..." : downloadStatus[f.id] === "ok" ? "Opgeslagen" : "PDF"}
-                            </button>
-
-                            {/* Scheiding tussen printen/opslaan en de mailacties */}
-                            <span className="hidden sm:block self-stretch w-px my-0.5" style={{ backgroundColor: "rgba(0,19,55,0.1)" }} />
-
-                            <button
-                              onClick={() => verstuurMail(f)}
-                              disabled={mailStatus[f.id] === "laden"}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                              style={{ backgroundColor: (mailStatus[f.id] === "ok" || f.factuurmail_verstuurd_op) ? "#15803d" : "#1d4ed8", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)", boxShadow: "0 6px 16px -8px rgba(29,78,216,0.5)" }}
-                            >
-                              <Send size={14} />
-                              {mailStatus[f.id] === "laden" ? "PDF maken..." : (mailStatus[f.id] === "ok" || f.factuurmail_verstuurd_op) ? "Verstuurd" : "Verstuur factuur"}
-                            </button>
-
-                            <button
-                              onClick={() => verstuurBedankmail(f)}
-                              disabled={bedankStatus[f.id] === "laden"}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                              style={{ backgroundColor: (bedankStatus[f.id] === "ok" || f.bedankmail_verstuurd_op) ? "#065f46" : "#047857", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)", boxShadow: "0 6px 16px -8px rgba(4,120,87,0.5)" }}
-                              title="Stuur de betaalde factuur met bedankje en reviewverzoek"
-                            >
-                              <MailCheck size={14} />
-                              {bedankStatus[f.id] === "laden" ? "PDF maken..." : (bedankStatus[f.id] === "ok" || f.bedankmail_verstuurd_op) ? "Bedankt verstuurd" : "Bedankmail"}
-                            </button>
-
-                            {/* Reviewverzoek (sterren-mail): voor klanten die al langer geleden
-                                kochten. Geen bijlage, raakt de factuurstatus niet. */}
-                            <button
-                              onClick={() => verstuurReviewmail(f)}
-                              disabled={reviewStatus[f.id] === "laden"}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
-                              style={{ backgroundColor: (reviewStatus[f.id] === "ok" || f.reviewmail_verstuurd_op) ? "#8a6a0e" : "#b8860b", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)", boxShadow: "0 6px 16px -8px rgba(184,134,11,0.5)" }}
-                              title="Vraag de klant vriendelijk om een Google-review (sterren-mail, zonder factuur)"
-                            >
-                              <Star size={14} />
-                              {reviewStatus[f.id] === "laden" ? "Versturen..." : (reviewStatus[f.id] === "ok" || f.reviewmail_verstuurd_op) ? "Review gevraagd" : "Vraag review"}
-                            </button>
-
-                            {/* Rechts, apart: bewerken (potlood) en verwijderen (prullenbak) */}
-                            <div className="flex items-center gap-1.5 ml-auto">
-                              <button
-                                onClick={() => startBewerken(f)}
-                                aria-label="Factuur bewerken"
-                                title="Bewerken"
-                                className="inline-flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5"
-                                style={{ width: 38, height: 38, color: "#001337", backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.15)", borderRadius: "var(--radius-control)" }}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                onClick={() => verwijder(f.id)}
-                                aria-label="Factuur verwijderen"
-                                title="Verwijderen"
-                                className="inline-flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5"
-                                style={{ width: 38, height: 38, color: "#b91c1c", backgroundColor: "#ffffff", border: "1px solid #fecaca", borderRadius: "var(--radius-control)" }}
-                                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "#fef2f2"; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "#ffffff"; }}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          </div>
-                          {(f.factuurmail_verstuurd_op || f.bedankmail_verstuurd_op || f.reviewmail_verstuurd_op) && (
-                            <div className="mt-3 flex flex-col gap-1">
-                              {([
-                                { veld: "factuurmail_verstuurd_op", label: "Factuurmail" },
-                                { veld: "bedankmail_verstuurd_op", label: "Bedankmail" },
-                                { veld: "reviewmail_verstuurd_op", label: "Reviewmail" },
-                              ] as const).map(({ veld, label }) =>
-                                f[veld] ? (
-                                  <p key={veld} className="text-[11px] font-medium flex items-center gap-2 flex-wrap" style={{ color: "#15803d", fontFamily: "var(--font-inter)" }}>
-                                    ✓ {label} verstuurd op {formatVerstuurd(f[veld])}
-                                    <button
-                                      onClick={() => draaiVerzendingTerug(f, veld)}
-                                      className="underline transition-all hover:opacity-70"
-                                      style={{ color: "rgba(0,19,55,0.62)" }}
-                                    >
-                                      Verzending terugdraaien
-                                    </button>
-                                  </p>
-                                ) : null
-                              )}
-                            </div>
-                          )}
-                          {f.notitie && (
-                            <div className="mt-4 p-3 text-xs" style={{ backgroundColor: "rgba(0,19,55,0.03)", border: "1px solid rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.65)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
-                              {f.notitie}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
       {modals}
     </div>
   );

@@ -1,298 +1,188 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Users, Trash2, ChevronDown, ChevronUp } from "lucide-react";
+import { Mail, Phone, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { T, klein, Empty, Field, Foutmelding, Spinner, inputStijl } from "./inkoop/ui";
+import { Blok, Cijfers, IcoonKnop, Keuzes, Kop, KopKnop, Lijst, Rij, Status, Zoekveld, euro } from "./Administratie";
 import { useDialoog } from "./Dialoog";
+import { factuurTotaal } from "@/lib/bedrag";
+import { parseDatum } from "@/lib/factuur-periode";
+import type { Factuur } from "./DashboardHub";
 
-type Klant = {
-  id: string;
-  naam: string;
-  email: string;
-  telefoon: string;
-  adres: string;
-  stad: string;
-  notitie: string;
-  aangemaakt: string;
-};
+type Klant = { id: string; naam: string; email: string; telefoon: string; adres: string; stad: string; notitie: string; aangemaakt: string };
+type Formulier = Omit<Klant, "id" | "aangemaakt">;
 
-type LeegForm = Omit<Klant, "id" | "aangemaakt">;
+const LEEG: Formulier = { naam: "", email: "", telefoon: "", adres: "", stad: "", notitie: "" };
+const VELDEN: [keyof Formulier, string][] = [["naam", "Naam"], ["email", "E-mail"], ["telefoon", "Telefoon"], ["adres", "Adres"], ["stad", "Plaats"]];
 
-const LEEG: LeegForm = { naam: "", email: "", telefoon: "", adres: "", stad: "", notitie: "" };
+const plat = (s?: string) => (s ?? "").trim().toLowerCase();
+/** Zelfde e-mailadres, of dezelfde naam als er bij een van de twee geen e-mailadres is. */
+const isVan = (f: Factuur, k: Pick<Klant, "naam" | "email">) =>
+  plat(f.klant_email) && plat(k.email) ? plat(f.klant_email) === plat(k.email) : !!plat(k.naam) && plat(f.klant_naam) === plat(k.naam);
 
-const S = {
-  label: { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
-  veld: { border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", backgroundColor: "#fafafa" } as React.CSSProperties,
-};
+const datumVan = (f: Factuur) => parseDatum(f.datum)?.getTime() ?? 0;
 
 export default function KlantenContent() {
   const { vraag } = useDialoog();
-  const [klanten, setKlanten] = useState<Klant[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [klanten, setKlanten] = useState<Klant[] | null>(null);
+  const [facturen, setFacturen] = useState<Factuur[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [toonNieuw, setToonNieuw] = useState(false);
-  const [form, setForm] = useState<LeegForm>(LEEG);
-  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<Formulier | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState("");
   const [zoek, setZoek] = useState("");
+  const [filter, setFilter] = useState<"alles" | "kopers" | "geen">("alles");
 
-  // Eerste lading: alleen de promise-keten starten, geen setState in de effectbody zelf.
-  // Een aparte laadfunctie is hier niet nodig: na de eerste lading houden de handlers
-  // hieronder de lijst zelf bij, er wordt nooit opnieuw opgehaald.
   useEffect(() => {
-    fetch("/api/admin/klanten")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: Klant[] | null) => {
-        if (data) setKlanten(data);
-        setLoading(false);
-      })
-      // Valt het netwerk weg, dan blijft de spinner anders eeuwig draaien.
-      .catch(() => setLoading(false));
+    const haal = (url: string) => fetch(url).then((r) => { if (!r.ok) throw new Error(); return r.json(); });
+    Promise.all([haal("/api/admin/klanten"), haal("/api/admin/facturen")])
+      .then(([k, f]) => { setKlanten(k); setFacturen(f); })
+      .catch(() => { setKlanten([]); setFout("De klanten konden niet worden geladen. Ververs de pagina."); });
   }, []);
 
-  const maakAan = async () => {
-    if (!form.naam.trim()) return;
-    setSaving(true);
-    const res = await fetch("/api/admin/klanten", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    if (res.ok) {
-      const k: Klant = await res.json();
-      setKlanten((p) => [k, ...p]);
-      setForm(LEEG);
-      setToonNieuw(false);
-    }
-    setSaving(false);
+  const bewaar = async (velden: Formulier): Promise<void> => {
+    const r = await fetch("/api/admin/klanten", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(velden) });
+    if (!r.ok) throw new Error();
+    const k: Klant = await r.json();
+    setKlanten((p) => [k, ...(p ?? [])]);
   };
 
-  const patch = async (id: string, data: Partial<LeegForm>) => {
-    await fetch(`/api/admin/klanten/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setKlanten((p) => p.map((k) => (k.id === id ? { ...k, ...data } : k)));
+  const doe = async (actie: () => Promise<void>, melding: string) => {
+    setBezig(true);
+    setFout("");
+    try { await actie(); } catch { setFout(melding); } finally { setBezig(false); }
   };
 
-  const verwijder = async (id: string) => {
-    const klant = klanten.find((k) => k.id === id);
-    const bevestigd = await vraag({
-      titel: klant ? `${klant.naam} verwijderen?` : "Klant verwijderen?",
-      tekst: "De gegevens en de notitie van deze klant verdwijnen uit het klantenbestand. Dit is niet ongedaan te maken.",
-      bevestig: "Verwijderen",
-      gevaar: true,
-    });
-    if (!bevestigd) return;
-    await fetch(`/api/admin/klanten/${id}`, { method: "DELETE" });
-    setKlanten((p) => p.filter((k) => k.id !== id));
-    if (openId === id) setOpenId(null);
+  const wijzig = (id: string, velden: Partial<Formulier>) =>
+    doe(async () => {
+      const r = await fetch(`/api/admin/klanten/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(velden) });
+      if (!r.ok) throw new Error();
+      setKlanten((p) => (p ?? []).map((k) => (k.id === id ? { ...k, ...velden } : k)));
+    }, "De wijziging is niet opgeslagen. Probeer het opnieuw.");
+
+  const verwijder = async (k: Klant) => {
+    const akkoord = await vraag({ titel: `${k.naam} verwijderen?`, tekst: "De gegevens en de notitie verdwijnen uit het klantenbestand. Facturen blijven bewaard. Dit is niet ongedaan te maken.", bevestig: "Verwijderen", gevaar: true });
+    if (!akkoord) return;
+    await doe(async () => {
+      const r = await fetch(`/api/admin/klanten/${k.id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error();
+      setKlanten((p) => (p ?? []).filter((x) => x.id !== k.id));
+    }, "Verwijderen is niet gelukt. Probeer het opnieuw.");
   };
 
-  const gefilterd = klanten.filter((k) => {
-    if (!zoek) return true;
-    const q = zoek.toLowerCase();
-    return k.naam.toLowerCase().includes(q) || k.email.toLowerCase().includes(q) || k.telefoon.includes(q);
+  const verkopen = facturen.filter((f) => f.status !== "concept");
+  const lijst = (klanten ?? []).map((k) => {
+    const aankopen = verkopen.filter((f) => isVan(f, k)).sort((a, b) => datumVan(b) - datumVan(a));
+    return { ...k, aankopen, besteed: aankopen.reduce((s, f) => s + factuurTotaal(f), 0) };
   });
+  // Eén regel per koper, ook als hij meerdere facturen heeft.
+  const ontbrekend = verkopen
+    .filter((f) => plat(f.klant_naam) && !(klanten ?? []).some((k) => isVan(f, k)))
+    .filter((f, i, alle) => alle.findIndex((g) => isVan(g, { naam: f.klant_naam, email: f.klant_email })) === i);
+  const kopers = lijst.filter((k) => k.aankopen.length);
+  const term = plat(zoek);
+  const zichtbaar = lijst
+    .filter((k) => (filter === "kopers" ? k.aankopen.length > 0 : filter === "geen" ? !k.aankopen.length : true))
+    .filter((k) => !term || [k.naam, k.email, k.telefoon, k.stad].join(" ").toLowerCase().includes(term));
+
+  const voegKopersToe = () =>
+    doe(async () => {
+      for (const f of ontbrekend) {
+        await bewaar({ naam: f.klant_naam, email: f.klant_email ?? "", telefoon: f.klant_telefoon ?? "", adres: f.klant_adres ?? "", stad: f.klant_stad ?? "", notitie: "" });
+      }
+    }, "Niet alle kopers zijn toegevoegd. Klik nog een keer om de rest toe te voegen.");
 
   return (
-    <div>
-      {/* Header */}
-      <div
-        className="px-4 md:px-8 py-4 md:py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sticky top-0 z-10"
-        style={{ backgroundColor: "#ffffff", borderBottom: "1px solid rgba(0,19,55,0.08)" }}
-      >
-        <div>
-          <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-            Klantenbeheer
-          </h2>
-          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-            {klanten.length} klanten
-          </p>
-        </div>
-        <button
-          onClick={() => setToonNieuw((v) => !v)}
-          className="flex-shrink-0 flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-2.5 text-sm font-semibold transition-all hover:opacity-90"
-          style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-        >
-          <Plus size={14} /> Nieuwe klant
-        </button>
-      </div>
+    <>
+      <Kop titel="Klanten" sub="Wie kocht wat, en hoe je ze bereikt">
+        <KopKnop onClick={() => setForm(form ? null : LEEG)}><Plus size={15} /> Nieuwe klant</KopKnop>
+      </Kop>
+      <div className="px-4 md:px-8 py-5 flex flex-col gap-4">
+        {fout && <Foutmelding>{fout}</Foutmelding>}
+        {klanten === null ? <div className="flex justify-center py-24"><Spinner size={22} /></div> : (
+          <>
+            <Cijfers items={[
+              { label: "Klanten", waarde: String(lijst.length), sub: "In je klantenbestand" },
+              { label: "Kopers", waarde: String(kopers.length), sub: "Met minstens één factuur" },
+              { label: "Vaker gekocht", waarde: String(kopers.filter((k) => k.aankopen.length > 1).length), sub: "Twee of meer facturen" },
+              { label: "Gemiddeld per koper", waarde: euro(kopers.length ? kopers.reduce((s, k) => s + k.besteed, 0) / kopers.length : 0), sub: "Inclusief btw" },
+            ]} />
 
-      <div className="p-4 md:p-8">
-        {/* Nieuw formulier */}
-        {toonNieuw && (
-          <div className="mb-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
-            <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={S.label}>Nieuwe klant</p>
-            </div>
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {([
-                { label: "Volledige naam *", field: "naam" as const, col: 2 },
-                { label: "E-mailadres", field: "email" as const },
-                { label: "Telefoonnummer", field: "telefoon" as const },
-                { label: "Adres", field: "adres" as const },
-                { label: "Stad", field: "stad" as const },
-              ]).map(({ label, field, col }) => (
-                <div key={field} className={col ? "sm:col-span-2" : undefined}>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={S.label}>{label}</label>
-                  <input
-                    type="text"
-                    value={form[field]}
-                    onChange={(e) => setForm((p) => ({ ...p, [field]: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm outline-none"
-                    style={S.veld}
-                  />
+            {ontbrekend.length > 0 && (
+              <Blok titel={`${ontbrekend.length} ${ontbrekend.length === 1 ? "koper staat" : "kopers staan"} nog niet in je klantenbestand`} sub={ontbrekend.slice(0, 4).map((f) => f.klant_naam).join(", ") + (ontbrekend.length > 4 ? " en anderen" : "")}>
+                <KopKnop licht onClick={() => { if (!bezig) voegKopersToe(); }}><UserPlus size={15} /> {bezig ? "Bezig…" : "Overnemen uit de facturen"}</KopKnop>
+              </Blok>
+            )}
+
+            {form && (
+              <Blok titel="Nieuwe klant">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {VELDEN.map(([veld, label]) => <Field key={veld} label={label}><input value={form[veld]} onChange={(e) => setForm({ ...form, [veld]: e.target.value })} style={inputStijl} /></Field>)}
+                  <Field label="Notitie"><input value={form.notitie} onChange={(e) => setForm({ ...form, notitie: e.target.value })} style={inputStijl} /></Field>
                 </div>
-              ))}
-              <div className="sm:col-span-2">
-                <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={S.label}>Notitie</label>
-                <textarea
-                  value={form.notitie}
-                  onChange={(e) => setForm((p) => ({ ...p, notitie: e.target.value }))}
-                  rows={2}
-                  className="w-full px-3 py-2 text-sm outline-none resize-none"
-                  style={{ ...S.veld, lineHeight: 1.6 }}
-                />
-              </div>
-            </div>
-            <div className="px-5 pb-5 flex flex-wrap gap-2">
-              <button
-                onClick={maakAan}
-                disabled={saving || !form.naam.trim()}
-                className="px-6 py-2.5 text-sm font-semibold disabled:opacity-50"
-                style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-              >
-                {saving ? "Opslaan..." : "Klant toevoegen"}
-              </button>
-              <button
-                onClick={() => { setToonNieuw(false); setForm(LEEG); }}
-                className="px-4 py-2.5 text-sm"
-                style={{ border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)" }}
-              >
-                Annuleer
-              </button>
-            </div>
-          </div>
-        )}
+                <div className="flex gap-2 mt-4">
+                  <KopKnop onClick={() => { if (!bezig && form.naam.trim()) doe(async () => { await bewaar(form); setForm(null); }, "De klant is niet opgeslagen. Probeer het opnieuw."); else if (!form.naam.trim()) setFout("Vul eerst een naam in."); }}>{bezig ? "Opslaan…" : "Klant opslaan"}</KopKnop>
+                  <KopKnop licht onClick={() => setForm(null)}>Annuleren</KopKnop>
+                </div>
+              </Blok>
+            )}
 
-        {/* Zoekbalk */}
-        {klanten.length > 0 && (
-          <div className="mb-4">
-            <input
-              type="text"
-              value={zoek}
-              onChange={(e) => setZoek(e.target.value)}
-              placeholder="Zoek op naam, e-mail of telefoon..."
-              className="w-full max-w-sm px-3 py-2 text-sm outline-none"
-              style={S.veld}
-            />
-          </div>
-        )}
+            <Keuzes gekozen={filter} kies={setFilter} opties={[
+              { id: "alles", label: "Alles", aantal: lijst.length },
+              { id: "kopers", label: "Kopers", aantal: kopers.length },
+              { id: "geen", label: "Nog niets gekocht", aantal: lijst.length - kopers.length },
+            ]} />
+            <Zoekveld waarde={zoek} zet={setZoek} plaats="Zoek naam, e-mail of telefoon" />
 
-        {/* Lijst */}
-        {loading ? (
-          <div className="flex items-center justify-center py-24">
-            <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(0,19,55,0.1)", borderTopColor: "#001337" }} />
-          </div>
-        ) : klanten.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
-            <Users size={40} style={{ color: "rgba(0,19,55,0.1)" }} />
-            <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Nog geen klanten</p>
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Voeg de eerste klant toe via de knop rechtsboven.</p>
-          </div>
-        ) : gefilterd.length === 0 ? (
-          <div className="flex items-center justify-center py-16" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen klanten gevonden voor &quot;{zoek}&quot;</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {gefilterd.map((k) => {
-              const isOpen = openId === k.id;
-              return (
-                <div key={k.id} style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
-                  <button
-                    onClick={() => setOpenId(isOpen ? null : k.id)}
-                    className="w-full flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-4 text-left transition-all hover:bg-gray-50"
+            {zichtbaar.length === 0 ? (
+              <Empty icon={<Users size={30} color={T.ink(0.3)} />} title={lijst.length ? "Geen klanten gevonden" : "Nog geen klanten"} body={lijst.length ? "Kies een andere groep of zoekterm." : "Voeg je eerste klant toe met de knop Nieuwe klant."} />
+            ) : (
+              <Lijst>
+                {zichtbaar.map((k) => (
+                  <Rij
+                    key={k.id}
+                    voor={<span className="flex items-center justify-center flex-shrink-0 text-sm font-semibold" style={{ width: 44, height: 44, borderRadius: 999, backgroundColor: "#dce4f2", color: T.navy }}>{k.naam.split(/\s+/).map((d) => d[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()}</span>}
+                    titel={k.naam || "Naamloos"}
+                    sub={[k.telefoon, k.email, k.stad].filter(Boolean).join(" · ") || "Geen contactgegevens"}
+                    status={k.aankopen.length > 1 ? <Status kleur="#166534" vlak={T.tintGroen}>{k.aankopen.length} keer gekocht</Status> : undefined}
+                    bedrag={k.besteed ? euro(k.besteed) : undefined}
+                    rechts={k.aankopen[0]?.datum}
+                    open={openId === k.id}
+                    onClick={() => setOpenId(openId === k.id ? null : k.id)}
                   >
-                    <div
-                      className="flex-shrink-0 flex items-center justify-center text-sm font-bold"
-                      style={{ width: 36, height: 36, backgroundColor: "rgba(0,19,55,0.06)", color: "#001337", fontFamily: "var(--font-playfair)" }}
-                    >
-                      {k.naam.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold truncate" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>{k.naam}</p>
-                      <p className="text-xs truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                        {[k.email, k.telefoon, k.stad].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                    <p className="hidden sm:block text-[10px] flex-shrink-0 mr-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                      {new Date(k.aangemaakt).toLocaleDateString("nl-NL")}
-                    </p>
-                    {isOpen ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />}
-                  </button>
-
-                  {isOpen && (
-                    <div className="px-5 pb-5" style={{ borderTop: "1px solid rgba(0,19,55,0.06)" }}>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
-                        {([
-                          { label: "Naam", field: "naam" as const },
-                          { label: "E-mail", field: "email" as const },
-                          { label: "Telefoon", field: "telefoon" as const },
-                          { label: "Adres", field: "adres" as const },
-                          { label: "Stad", field: "stad" as const },
-                        ]).map(({ label, field }) => (
-                          <div key={field}>
-                            <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={S.label}>{label}</label>
-                            <input
-                              type="text"
-                              defaultValue={k[field]}
-                              onBlur={(e) => { if (e.target.value !== k[field]) patch(k.id, { [field]: e.target.value }); }}
-                              className="w-full px-3 py-2 text-sm outline-none"
-                              style={S.veld}
-                            />
-                          </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 md:px-5 pt-2 pb-5" style={{ backgroundColor: "#f5f8fd" }}>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {VELDEN.map(([veld, label]) => (
+                          <Field key={veld} label={label}><input defaultValue={k[veld]} onBlur={(e) => { if (e.target.value !== k[veld]) wijzig(k.id, { [veld]: e.target.value }); }} style={inputStijl} /></Field>
                         ))}
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={S.label}>Notitie</label>
-                          <textarea
-                            defaultValue={k.notitie}
-                            rows={3}
-                            onBlur={(e) => { if (e.target.value !== k.notitie) patch(k.id, { notitie: e.target.value }); }}
-                            placeholder="Interne notitie..."
-                            className="w-full px-3 py-2 text-sm outline-none resize-none"
-                            style={{ ...S.veld, lineHeight: 1.6 }}
-                          />
+                          <Field label="Notitie"><textarea defaultValue={k.notitie} rows={3} onBlur={(e) => { if (e.target.value !== k.notitie) wijzig(k.id, { notitie: e.target.value }); }} style={{ ...inputStijl, resize: "vertical" }} /></Field>
                         </div>
                       </div>
-                      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between mt-4">
-                        <div className="flex flex-wrap gap-2">
-                          {k.email && (
-                            <a href={`mailto:${k.email}`} className="px-4 py-2.5 text-xs font-semibold transition-all hover:opacity-80"
-                              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}>
-                              Mail
-                            </a>
-                          )}
-                          {k.telefoon && (
-                            <a href={`tel:${k.telefoon}`} className="px-4 py-2.5 text-xs font-semibold transition-all hover:opacity-80"
-                              style={{ border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)" }}>
-                              Bel
-                            </a>
-                          )}
+                      <div>
+                        <p className="text-[13px] font-semibold mb-1" style={{ color: T.navy }}>Aankopen</p>
+                        {k.aankopen.length === 0 && <p style={klein()}>Nog geen verkoopfactuur.</p>}
+                        {k.aankopen.map((f) => (
+                          <div key={f.id} className="flex justify-between gap-3 py-2 text-[13px]" style={{ borderBottom: `1px solid ${T.line}`, color: T.navy }}>
+                            <span className="min-w-0"><span className="block truncate font-semibold">{[f.auto_merk, f.auto_model].filter(Boolean).join(" ") || f.factuur_nr}</span><span style={klein()}>{f.factuur_nr}, {f.datum}</span></span>
+                            <span className="font-semibold whitespace-nowrap">{euro(factuurTotaal(f))}</span>
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap gap-2 mt-4">
+                          {([[k.telefoon && `tel:${k.telefoon}`, "Bellen", Phone], [k.email && `mailto:${k.email}`, "Mailen", Mail]] as const).map(([href, label, Icoon]) => href && (
+                            <a key={label} href={href} className="inline-flex items-center justify-center gap-2 px-4 text-[13px] font-semibold flex-1" style={{ minHeight: 42, backgroundColor: T.paper, color: T.navy, border: `1px solid ${T.line2}`, borderRadius: "var(--radius-control)" }}><Icoon size={15} /> {label}</a>
+                          ))}
+                          <IcoonKnop label="Klant verwijderen" rood onClick={() => verwijder(k)}><Trash2 size={15} /></IcoonKnop>
                         </div>
-                        <button onClick={() => verwijder(k.id)} className="flex items-center gap-1.5 py-2 text-xs transition-all hover:opacity-70"
-                          style={{ color: "#b91c1c", fontFamily: "var(--font-inter)" }}>
-                          <Trash2 size={12} /> Verwijder
-                        </button>
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  </Rij>
+                ))}
+              </Lijst>
+            )}
+          </>
         )}
       </div>
-    </div>
+    </>
   );
 }

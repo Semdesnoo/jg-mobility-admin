@@ -1,11 +1,12 @@
+import { factuurTotaal } from "./bedrag";
+
 /**
  * De mails die een klant van JG Mobility krijgt.
  *
  * WAAROM ÉÉN PLEK
- * De factuurmail en de bedankmail stonden allebei uitgeschreven in de route, elk met hun
- * eigen koptekst, kleuren en voettekst. Twee bijna-gelijke sjablonen naast elkaar lopen
- * altijd uit de pas: pas je het adres of de huisstijl aan, dan doe je er één en vergeet je
- * de andere. Ze delen nu dezelfde romp.
+ * Een klant krijgt per verkoop hoogstens één mail: een bedankje met de vraag om een review,
+ * en naar keuze de factuur erbij. Het dashboard toont dit sjabloon ook als voorbeeld, dus
+ * wat je daar ziet is wat de klant krijgt.
  *
  * WAAROM HET ER ZO UITZIET
  * Mail is geen webpagina. Outlook rendert met de opmaakmotor van Word: geen flexbox, geen
@@ -43,40 +44,10 @@ const BEDRIJF = {
   review: "https://www.google.com/search?sca_esv=26379294fd94e568&sxsrf=APpeQns9A_5ibwcn_rMrQcwYr5mNuXpi2g:1789924250796&q=jg+mobility&si=APenkKm7iecQ4G6P-TsbSMFKIQtv3EFIqRAFw-i8uEbk55Z-_wVkVRa7EJ5RsmEOQhTELqEUC8F7xrRateTEaWbxW7H8xiS5LcN0vsToHupqd_2gpJOS3VQ%3D&uds=AJ5uw18gNhEE-1kkRZFnq5lN2SLilyl-KVal4Wm_rz2kEN6NHK6V8bIiiGI3ClhoFgKKIc2YKv-E7GDyw230jAsE5ozBne_6QnE-36VDOQQ_GqG9JF7itZ8&sa=X&sqi=2&ved=2ahUKEwjuwJK50_2WAxWH7QIHHSShISgQ3PALegQILxAF&biw=1536&bih=695&dpr=1.25",
 } as const;
 
-const euro = (n: number) => `&euro; ${Math.round(n).toLocaleString("nl-NL")}`;
+/** Centen alleen als ze er zijn: de klant maakt precies dit bedrag over. */
+const euro = (n: number) => `€ ${n.toLocaleString("nl-NL", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const veilig = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/**
- * Het JG Mobility logo als data-URL, klaar om in mail-HTML te bakken.
- *
- * WAAROM DIT BESTAAT
- * De mails worden server-side gebouwd door API routes (geen browser-fetch). Als we
- * <img src="/JG Mobility Transparant.png"> zouden gebruiken, blokkeren Gmail/Outlook
- * die externe image en ziet de klant een lege kop. Daarom lezen we het PNG-bestand
- * hier in, zetten het om naar base64, en stoppen het als data-URL direct in de HTML.
- *
- * De transparante versie (wit monogram op doorzichtige achtergrond) is gekozen omdat
- * hij op de navy header-strip van de romp staat — een gekleurd logo zou een lelijke
- * "blauw vakje in een blauwe strook" geven. Wordt gecached in module-scope: één
- * disk-read per server-start.
- */
-let _logoCache: string | null = null;
-function logoDataUrl(): string {
-  if (_logoCache) return _logoCache;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const fs = require("fs") as typeof import("fs");
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const path = require("path") as typeof import("path");
-    const p = path.join(process.cwd(), "public", "mail-header.png");
-    const buf = fs.readFileSync(p);
-    _logoCache = `data:image/png;base64,${buf.toString("base64")}`;
-    return _logoCache;
-  } catch {
-    return "";
-  }
-}
 
 /** Eén regel in het gegevensblok. */
 function regel(label: string, waarde: string, nadruk = false): string {
@@ -113,7 +84,7 @@ function romp(opts: {
   <tr>
     <td align="center" style="padding:28px 12px;">
 
-      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background-color:#ffffff;border:1px solid ${KLEUR.lijn};">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid ${KLEUR.lijn};">
 
         <tr>
           <td align="center" style="background-color:${KLEUR.navy};padding:32px 30px;">
@@ -209,197 +180,93 @@ export type MailGegevens = {
   klant_naam: string;
   factuur_nr: string;
   voertuig: string;
-  kenteken?: string;
+  kenteken: string;
   totaal: number;
-  vervaldatum?: string;
-  betaalwijze?: string;
+  vervaldatum: string;
+  perBank: boolean;
+  betaald: boolean;
+  metFactuur: boolean;
 };
 
-/** De mail bij een openstaande factuur. */
-export function factuurMail(g: MailGegevens): { onderwerp: string; html: string; tekst: string } {
-  const perBank = (g.betaalwijze ?? "bank") === "bank";
-  const voornaam = (g.klant_naam || "").trim().split(" ")[0] || "";
-  const bedrag = `€ ${Math.round(g.totaal).toLocaleString("nl-NL")}`;
-
+export function mailGegevens(f: Record<string, unknown>, metFactuur: boolean): MailGegevens {
+  const s = (veld: string) => String(f[veld] ?? "").trim();
   return {
-    onderwerp: `Factuur ${g.factuur_nr} — ${BEDRIJF.naam}`,
-    tekst: platteTekst([
-      voornaam ? `Beste ${voornaam},` : "Beste klant,",
-      "",
-      `Hierbij ontvangt u de factuur voor uw ${g.voertuig}. De volledige factuur zit als PDF bij deze mail.`,
-      "",
-      `Factuurnummer: ${g.factuur_nr}`,
-      `Voertuig: ${g.voertuig}`,
-      !!g.kenteken && `Kenteken: ${g.kenteken}`,
-      !!g.vervaldatum && `Te voldoen voor: ${g.vervaldatum}`,
-      `Totaalbedrag: ${bedrag}`,
-      "",
-      perBank && `Betaalgegevens
-IBAN ${BEDRIJF.iban}
-Ten name van ${BEDRIJF.naam}
-Omschrijving ${g.factuur_nr}`,
-      "",
-      "Zolang het bedrag niet is bijgeschreven kunt u het voertuig helaas nog niet ophalen. Zodra de betaling binnen is nemen wij contact met u op om een moment af te spreken.",
-      "",
-      "Heeft u een vraag over deze factuur, dan mag u altijd bellen of mailen.",
-      "",
-      "Met vriendelijke groet,",
-      "Jimi Gaillard",
-      `${BEDRIJF.naam} · ${BEDRIJF.adres}, ${BEDRIJF.postcode}`,
-      `${BEDRIJF.email} · ${BEDRIJF.telefoon}`,
-    ]),
-    html: romp({
-      voorvertoning: `Uw factuur ${g.factuur_nr} van ${euro(g.totaal).replace("&euro;", "€")} zit als bijlage bij deze mail.`,
-      titel: "Factuur",
-      aanhef: voornaam ? `Beste ${voornaam},` : "Beste klant,",
-      alineas: [
-        `Hierbij ontvangt u de factuur voor uw ${veilig(g.voertuig)}. De volledige factuur zit als PDF bij deze mail.`,
-      ],
-      gegevens: [
-        regel("Factuurnummer", veilig(g.factuur_nr)),
-        regel("Voertuig", veilig(g.voertuig)),
-        g.kenteken ? regel("Kenteken", veilig(g.kenteken)) : "",
-        g.vervaldatum ? regel("Te voldoen voor", veilig(g.vervaldatum)) : "",
-        regel("Totaalbedrag", euro(g.totaal), true),
-      ].join(""),
-      blok: perBank
-        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.vlak};border-left:3px solid ${KLEUR.navy};">
-             <tr><td style="padding:16px 18px;">
-               <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${KLEUR.navy};padding-bottom:8px;">Betaalgegevens</div>
-               <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.9;color:${KLEUR.tekst};">
-                 IBAN &nbsp;<strong>${BEDRIJF.iban}</strong><br />
-                 Ten name van &nbsp;<strong>${BEDRIJF.naam}</strong><br />
-                 Omschrijving &nbsp;<strong>${veilig(g.factuur_nr)}</strong>
-               </div>
-             </td></tr>
-           </table>`
-        : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.vlak};border-left:3px solid ${KLEUR.navy};">
-             <tr><td style="padding:16px 18px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.7;color:${KLEUR.tekst};">
-               De betaling verloopt zoals met u afgesproken.
-             </td></tr>
-           </table>`,
-      afsluiting: `Zolang het bedrag niet is bijgeschreven kunt u het voertuig helaas nog niet ophalen. Zodra de betaling binnen is nemen wij contact met u op om een moment af te spreken.<br /><br />Heeft u een vraag over deze factuur, dan mag u altijd bellen of mailen.<br /><br />Met vriendelijke groet,<br /><strong>Jimi Gaillard</strong><br /><span style="color:${KLEUR.grijs};">${BEDRIJF.naam}</span>`,
-    }),
+    klant_naam: s("klant_naam"),
+    factuur_nr: s("factuur_nr"),
+    voertuig: [s("auto_merk"), s("auto_model"), s("auto_bouwjaar") && `(${s("auto_bouwjaar")})`].filter(Boolean).join(" "),
+    kenteken: s("auto_kenteken").toUpperCase(),
+    totaal: factuurTotaal(f),
+    vervaldatum: s("vervaldatum"),
+    perBank: (s("betaalwijze") || "bank") === "bank",
+    betaald: s("status").toLowerCase() === "betaald",
+    metFactuur,
   };
 }
 
-/** De mail nadat de betaling binnen is. */
+const ZACHT = `font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.65;color:${KLEUR.tekst};`;
+
+/** De enige mail bij een verkoop. Noemt alleen "betaald" of een bijlage als dat klopt. */
 export function bedankMail(g: MailGegevens): { onderwerp: string; html: string; tekst: string } {
-  const voornaam = (g.klant_naam || "").trim().split(" ")[0] || "";
-  const bedrag = `€ ${Math.round(g.totaal).toLocaleString("nl-NL")}`;
+  const voornaam = g.klant_naam.split(" ")[0];
+  const aanhef = voornaam ? `Beste ${voornaam},` : "Beste klant,";
+  const openFactuur = g.metFactuur && !g.betaald;
+  const dank = `Hartelijk dank voor uw aankoop en het vertrouwen in ${BEDRIJF.naam}.${g.voertuig ? ` Wij wensen u veel rijplezier met uw ${g.voertuig}.` : ""}`;
+  const bijlage = !g.metFactuur
+    ? ""
+    : g.betaald
+      ? "In de bijlage vindt u de factuur, met de vermelding betaald. Bewaar hem goed voor uw eigen administratie."
+      : "In de bijlage vindt u de factuur.";
+  const betaal = !openFactuur
+    ? []
+    : g.perBank
+      ? [`IBAN: ${BEDRIJF.iban}`, `Ten name van: ${BEDRIJF.naam}`, `Omschrijving: ${g.factuur_nr}`]
+      : ["De betaling verloopt zoals met u afgesproken."];
+  const rijen: [string, string][] = (
+    [
+      ["Factuurnummer", g.metFactuur ? g.factuur_nr : ""],
+      ["Auto", g.voertuig],
+      ["Kenteken", g.kenteken],
+      ["Te voldoen voor", openFactuur ? g.vervaldatum : ""],
+      [g.betaald ? "Betaald bedrag" : "Te betalen", g.metFactuur ? euro(g.totaal) : ""],
+    ] as [string, string][]
+  ).filter(([, waarde]) => waarde);
+  const vraag = "Wilt u een review voor ons achterlaten op Google? Daarmee helpt u ons enorm, en het kost u maar een minuut.";
+  const vangnet = "Bent u ergens niet tevreden over? Bel of mail ons dan eerst, dan lossen we het samen op.";
+  const ster = `<span style="font-size:24px;color:${KLEUR.goud};">&#9733;</span>`;
 
   return {
-    onderwerp: `Bedankt voor uw aankoop — factuur ${g.factuur_nr} voldaan`,
+    onderwerp: `Bedankt voor uw aankoop bij ${BEDRIJF.naam}`,
     tekst: platteTekst([
-      voornaam ? `Beste ${voornaam},` : "Beste klant,",
-      "",
-      `Uw betaling is bij ons binnengekomen. Hartelijk dank voor het vertrouwen in ${BEDRIJF.naam} en veel rijplezier met uw ${g.voertuig}.`,
-      "",
-      "In de bijlage vindt u de factuur, nu voorzien van de vermelding betaald. Bewaar hem goed: u heeft hem nodig bij een eventuele doorverkoop en voor uw eigen administratie.",
-      "",
-      `Factuurnummer: ${g.factuur_nr}`,
-      `Voertuig: ${g.voertuig}`,
-      !!g.kenteken && `Kenteken: ${g.kenteken}`,
-      `Voldaan bedrag: ${bedrag}`,
-      "",
-      "Zou u ons willen helpen? Wij zouden het enorm op prijs stellen als u een review achterlaat op Google. Het kost u een minuut en helpt ons enorm:",
-      BEDRIJF.review,
-      "",
-      "Komt u er onverhoopt achter dat er iets niet klopt, laat het ons dan gerust weten — daar komen we samen uit.",
-      "",
-      "Met vriendelijke groet,",
-      "Jimi Gaillard",
+      aanhef, "", dank, "",
+      !!bijlage && bijlage, "",
+      ...rijen.map(([label, waarde]) => `${label}: ${waarde}`), "",
+      ...betaal, "",
+      vraag, BEDRIJF.review, "",
+      vangnet, "",
+      "Met vriendelijke groet,", "Jimi Gaillard",
       `${BEDRIJF.naam} · ${BEDRIJF.adres}, ${BEDRIJF.postcode}`,
       `${BEDRIJF.email} · ${BEDRIJF.telefoon}`,
     ]),
     html: romp({
-      voorvertoning: `Uw betaling is ontvangen. De factuur ${g.factuur_nr} is voldaan.`,
-      titel: "Betaling ontvangen",
-      badge: { tekst: "Voldaan", kleur: KLEUR.groen, vlak: KLEUR.groenVlak },
-      aanhef: voornaam ? `Beste ${voornaam},` : "Beste klant,",
-      alineas: [
-        `Uw betaling is bij ons binnengekomen. Hartelijk dank voor het vertrouwen in ${BEDRIJF.naam} en veel rijplezier met uw ${veilig(g.voertuig)}.`,
-        `In de bijlage vindt u de factuur, nu voorzien van de vermelding <strong>betaald</strong>. Bewaar hem goed: u heeft hem nodig bij een eventuele doorverkoop en voor uw eigen administratie.`,
-      ],
-      gegevens: [
-        regel("Factuurnummer", veilig(g.factuur_nr)),
-        regel("Voertuig", veilig(g.voertuig)),
-        g.kenteken ? regel("Kenteken", veilig(g.kenteken)) : "",
-        regel("Voldaan bedrag", euro(g.totaal), true),
-      ].join(""),
-      blok: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.groenVlak};border:1px solid ${KLEUR.groen};">
-               <tr><td align="center" style="padding:20px 22px;">
-                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:${KLEUR.navy};padding-bottom:6px;">Tevreden over ons?</div>
-                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:${KLEUR.tekst};padding-bottom:16px;">
-                   Wij zouden het enorm op prijs stellen als u een review wilt plaatsen op het internet. Het kost u een minuut en helpt ons enorm.
-                 </div>
-                 <a href="${BEDRIJF.review}" style="display:inline-block;background-color:${KLEUR.groen};color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;text-decoration:none;padding:12px 28px;border-radius:0;">Review achterlaten op Google</a>
-               </td></tr>
-             </table>`,
-      afsluiting: `Komt u er onverhoopt achter dat er iets niet klopt, laat het ons dan gerust weten — daar komen we samen uit.<br /><br />Met vriendelijke groet,<br /><strong>Jimi Gaillard</strong><br /><span style="color:${KLEUR.grijs};">${BEDRIJF.naam}</span>`,
-    }),
-  };
-}
-
-/**
- * De reviewmail voor klanten die al langer geleden een auto kochten.
- *
- * WAAROM EEN EIGEN MAIL
- * De bedankmail hoort bij de betaling en gaat maar één keer uit. Maar een klant die
- * maanden geleden kocht en tevreden rondrijdt is juist degene die een goede review
- * schrijft — die bereik je met deze mail. Sterren-thema (door de gebruiker gekozen uit
- * twee voorstellen): gouden sterrenrij in de navy kop, serif-vraag als kop, en een
- * goud-geaccentueerd blok met de reviewknop. De "iets niet tevreden? bel ons eerst"-regel
- * onderaan vangt ontevreden klanten af vóór ze hun onvrede in een publieke review zetten.
- */
-export function reviewMail(g: MailGegevens): { onderwerp: string; html: string; tekst: string } {
-  const voornaam = (g.klant_naam || "").trim().split(" ")[0] || "";
-  const aanhefNaam = voornaam || "beste klant";
-
-  // Vijf gouden sterren in de navy kop. HTML-entiteit &#9733; rendert overal, ook in
-  // Outlook — een emoji-ster wordt daar soms zwart-wit of verspringt van maat.
-  const ster = `<span style="font-size:26px;color:${KLEUR.goud};">&#9733;</span>`;
-  const sterrenrij = `<div style="padding-top:14px;padding-bottom:5px;letter-spacing:6px;">${ster}${ster}${ster}${ster}${ster}</div>`;
-
-  return {
-    onderwerp: `Hoe bevalt uw ${g.voertuig}? Wij zijn benieuwd — ${BEDRIJF.naam}`,
-    tekst: platteTekst([
-      voornaam ? `Beste ${voornaam},` : "Beste klant,",
-      "",
-      `Het is alweer even geleden dat u uw ${g.voertuig} bij ons ophaalde. Wij hopen dat elke rit nog steeds zo goed voelt als de eerste.`,
-      "",
-      "Zou u ons een minuut willen geven? Uw review op Google is voor ons als klein bedrijf goud waard. Toekomstige klanten lezen graag echte ervaringen — en die van u telt:",
-      BEDRIJF.review,
-      "",
-      "Is er iets waar u niet helemaal tevreden over bent? Bel of mail ons dan gerust — dat lossen wij liever eerst samen op.",
-      "",
-      "Met vriendelijke groet,",
-      "Jimi Gaillard",
-      `${BEDRIJF.naam} · ${BEDRIJF.adres}, ${BEDRIJF.postcode}`,
-      `${BEDRIJF.email} · ${BEDRIJF.telefoon}`,
-    ]),
-    html: romp({
-      voorvertoning: "Een minuut van uw tijd is voor ons goud waard.",
-      titel: "Uw mening telt",
-      kopExtra: sterrenrij,
-      aanhef: "",
-      alineas: [
-        // Gecentreerde serif-kop met de vraag — het gezicht van deze mail.
-        `<div style="font-family:Georgia,'Times New Roman',serif;font-size:21px;color:${KLEUR.navy};text-align:center;padding-top:2px;padding-bottom:14px;">Hoe bevalt uw ${veilig(g.voertuig)}, ${veilig(aanhefNaam)}?</div>
-         <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.7;color:${KLEUR.tekst};text-align:center;">Het is alweer even geleden dat u uw auto bij ons ophaalde. Wij hopen dat elke rit nog steeds zo goed voelt als de eerste.</div>`,
-      ],
-      gegevens: "",
-      blok: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.vlak};border-top:3px solid ${KLEUR.goud};">
-               <tr><td align="center" style="padding:24px 24px;">
-                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:${KLEUR.navy};padding-bottom:8px;">Zou u ons een minuut willen geven?</div>
-                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.65;color:${KLEUR.tekst};padding-bottom:18px;">
-                   Uw review op Google is voor ons als klein bedrijf goud waard. Toekomstige klanten lezen graag echte ervaringen &mdash; en die van u telt.
-                 </div>
-                 <a href="${BEDRIJF.review}" style="display:inline-block;background-color:${KLEUR.navy};color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 32px;border-radius:0;">&#9733; &nbsp;Schrijf een review</a>
-                 <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;color:${KLEUR.zacht};padding-top:12px;">Duurt minder dan een minuut</div>
-               </td></tr>
-             </table>`,
-      afsluiting: `Is er iets waar u niet helemaal tevreden over bent? Bel of mail ons dan gerust &mdash; dat lossen wij liever eerst samen op.<br /><br />Met vriendelijke groet,<br /><strong>Jimi Gaillard</strong><br /><span style="color:${KLEUR.grijs};">${BEDRIJF.naam}</span>`,
+      voorvertoning: "Bedankt voor uw vertrouwen. Wilt u ons helpen met een review?",
+      badge: g.metFactuur && g.betaald ? { tekst: "Betaald", kleur: KLEUR.groen, vlak: KLEUR.groenVlak } : undefined,
+      titel: "Bedankt voor uw aankoop",
+      kopExtra: `<div style="padding-top:12px;padding-bottom:4px;letter-spacing:6px;">${ster.repeat(5)}</div>`,
+      aanhef,
+      alineas: [dank, bijlage].filter(Boolean).map(veilig),
+      gegevens: rijen.map(([label, waarde]) => regel(label, veilig(waarde), label === "Te betalen" || label === "Betaald bedrag")).join(""),
+      blok: `${
+        betaal.length
+          ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.vlak};border-left:3px solid ${KLEUR.navy};"><tr><td style="padding:14px 18px;${ZACHT}">${betaal.map(veilig).join("<br />")}</td></tr></table><div style="height:18px;line-height:18px;font-size:1px;">&nbsp;</div>`
+          : ""
+      }<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${KLEUR.vlak};border-top:3px solid ${KLEUR.goud};">
+          <tr><td align="center" style="padding:22px 24px;">
+            <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:${KLEUR.navy};padding-bottom:8px;">Tevreden over uw aankoop?</div>
+            <div style="${ZACHT}padding-bottom:16px;">${vraag}</div>
+            <a href="${BEDRIJF.review}" style="display:inline-block;background-color:${KLEUR.navy};color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;text-decoration:none;padding:13px 30px;border-radius:0;">&#9733; &nbsp;Schrijf een review</a>
+          </td></tr>
+        </table>`,
+      afsluiting: `${vangnet}<br /><br />Met vriendelijke groet,<br /><strong>Jimi Gaillard</strong><br /><span style="color:${KLEUR.grijs};">${BEDRIJF.naam}</span>`,
     }),
   };
 }

@@ -2,8 +2,9 @@ import sql from "@/lib/db";
 import { getDossiers } from "@/lib/dossiers-db";
 import { getAutos } from "@/lib/autos-db";
 import { getInkoopFacturen } from "@/lib/inkoopfacturen-db";
-import { bedragUit } from "@/lib/bedrag";
-import { berekenBoekhouding } from "@/lib/boekhouding-berekening";
+import { bedragUit, factuurTotaal } from "@/lib/bedrag";
+import { berekenBoekhouding, berekenPerMaand } from "@/lib/boekhouding-berekening";
+import { boekDatum, maandSleutel, parseDatum } from "@/lib/factuur-periode";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,6 @@ export const dynamic = "force-dynamic";
  * kan de marge-BTW niet berekend worden — die facturen worden apart gemeld in
  * plaats van stilzwijgend op 0 gezet.
  */
-
-type Regel = { omschrijving?: string; prijs?: unknown };
 
 type Factuur = {
   id: string;
@@ -44,34 +43,6 @@ type Consignatie = {
   fee_percentage: unknown;
   fee_vast: unknown;
 };
-
-/** "31-5-2026", "3-6-2026" of ISO → Date. */
-function parseDatum(s: string | undefined | null): Date | null {
-  if (!s) return null;
-  const t = String(s).trim();
-  if (t.includes("T") || /^\d{4}-\d{2}-\d{2}$/.test(t)) {
-    const d = new Date(t);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  const p = t.split("-").map((x) => parseInt(x, 10));
-  if (p.length !== 3 || p.some(isNaN)) return null;
-  const [a, b, c] = p;
-  const [jaar, maand, dag] = a > 31 ? [a, b, c] : [c, b, a];
-  const d = new Date(jaar, maand - 1, dag);
-  return isNaN(d.getTime()) ? null : d;
-}
-
-/** Bruto factuurbedrag = verkoopprijs + eventuele extra regels. */
-function brutoBedrag(f: Factuur): number {
-  let bruto = Number(f.verkoopprijs) || 0;
-  try {
-    const r: Regel[] = typeof f.regels === "string" ? JSON.parse(f.regels) : Array.isArray(f.regels) ? f.regels : [];
-    bruto += r.reduce((s, x) => s + (Number(x.prijs) || 0), 0);
-  } catch {
-    /* alleen verkoopprijs */
-  }
-  return bruto;
-}
 
 const rond = (n: number) => Math.round(n * 100) / 100;
 
@@ -155,109 +126,15 @@ export async function GET() {
     return { inkoop: treffers[0].inkoop, kosten: treffers[0].kosten, afgeleid: true };
   }
 
-  // ── Per kwartaal ──
-  type Kwartaal = {
-    sleutel: string;
-    jaar: number;
-    kwartaal: number;
-    label: string;
-    omzet: number;
-    btwHoog: number;
-    btwMarge: number;
-    margeGrondslag: number;
-    aantal: number;
-    zonderInkoop: string[];
-  };
-  const kwartalen = new Map<string, Kwartaal>();
-
-  const zonderInkoopAlgemeen: Herstelpunt[] = [];
-  // Facturen waarvan de inkoop op naam is gevonden i.p.v. op kenteken — die
-  // wil je kunnen nalopen voor je de aangifte indient.
+  // Zonder betrouwbare inkoopprijs klopt de winst niet; op naam gevonden koppelingen wil
+  // je kunnen nalopen voor je de aangifte indient.
+  const zonderInkoop: Herstelpunt[] = [];
   const afgeleideKoppelingen: Herstelpunt[] = [];
-
   for (const f of definitieveFacturen) {
-    const datum = parseDatum(f.datum);
-    if (!datum) continue;
-    const bruto = brutoBedrag(f);
-    const jaar = datum.getFullYear();
-    const kw = Math.floor(datum.getMonth() / 3) + 1;
-    const sleutel = `${jaar}-K${kw}`;
-
-    if (!kwartalen.has(sleutel)) {
-      kwartalen.set(sleutel, {
-        sleutel, jaar, kwartaal: kw, label: `${jaar} · Q${kw}`,
-        omzet: 0, btwHoog: 0, btwMarge: 0, margeGrondslag: 0, aantal: 0, zonderInkoop: [],
-      });
-    }
-    const k = kwartalen.get(sleutel)!;
-    k.omzet += bruto;
-    k.aantal += 1;
-
-    if (f.btw_type === "21") {
-      const btw = rond((bruto * 21) / 121);
-      k.btwHoog += btw;
-    } else {
-      // Margeregeling: BTW over (verkoop − inkoop).
-      const gegevens = zoekInkoop(f);
-      if (!gegevens || gegevens.inkoop <= 0) {
-        // Zonder inkoopprijs is de marge-BTW niet te berekenen. Niet gokken —
-        // een verzonnen bedrag levert een fout aangiftecijfer op.
-        k.zonderInkoop.push(f.factuur_nr);
-        zonderInkoopAlgemeen.push(zoekDoel(f));
-        continue;
-      }
-      if (gegevens.afgeleid) afgeleideKoppelingen.push(zoekDoel(f));
-      const marge = bruto - gegevens.inkoop;
-      const btw = marge > 0 ? rond((marge * 21) / 121) : 0;
-      k.btwMarge += btw;
-      k.margeGrondslag += Math.max(marge, 0);
-    }
+    const gevonden = zoekInkoop(f);
+    if (!gevonden || gevonden.inkoop <= 0) zonderInkoop.push(zoekDoel(f));
+    else if (gevonden.afgeleid) afgeleideKoppelingen.push(zoekDoel(f));
   }
-
-  const perKwartaal = [...kwartalen.values()]
-    .map((k) => ({ ...k, omzet: rond(k.omzet), btwHoog: rond(k.btwHoog), btwMarge: rond(k.btwMarge), btwTotaal: rond(k.btwHoog + k.btwMarge), margeGrondslag: rond(k.margeGrondslag) }))
-    .sort((a, b) => b.jaar - a.jaar || b.kwartaal - a.kwartaal);
-
-  // ── Geld in & uit per kwartaal ──
-  // Bedoeld om naast je bankafschriften te leggen: erbij = wat je met
-  // verkoopfacturen hebt gefactureerd, eraf = wat je met inkoopfacturen bent
-  // gefactureerd. Op factuurdatum (niet betaaldatum), dus de timing kan iets
-  // afwijken van de bank — het gaat om of er iets ontbreekt, niet om de cent.
-  type InUit = {
-    sleutel: string; label: string; jaar: number; kwartaal: number;
-    inkomsten: number; inkomstenAantal: number;
-    uitgaven: number; uitgavenAantal: number; saldo: number;
-  };
-  const inUitMap = new Map<string, InUit>();
-  const inUitBucket = (datum: Date): InUit => {
-    const jaar = datum.getFullYear();
-    const kw = Math.floor(datum.getMonth() / 3) + 1;
-    const sleutel = `${jaar}-K${kw}`;
-    if (!inUitMap.has(sleutel)) {
-      inUitMap.set(sleutel, {
-        sleutel, label: `${jaar} · Q${kw}`, jaar, kwartaal: kw,
-        inkomsten: 0, inkomstenAantal: 0, uitgaven: 0, uitgavenAantal: 0, saldo: 0,
-      });
-    }
-    return inUitMap.get(sleutel)!;
-  };
-  for (const f of definitieveFacturen) {
-    const d = parseDatum(f.datum);
-    if (!d) continue;
-    const b = inUitBucket(d);
-    b.inkomsten += brutoBedrag(f);
-    b.inkomstenAantal += 1;
-  }
-  for (const f of inkoopFacturen) {
-    const d = parseDatum(f.datum);
-    if (!d) continue;
-    const b = inUitBucket(d);
-    b.uitgaven += Number(f.bedrag_incl) || 0;
-    b.uitgavenAantal += 1;
-  }
-  const inUit = [...inUitMap.values()]
-    .map((x) => ({ ...x, inkomsten: rond(x.inkomsten), uitgaven: rond(x.uitgaven), saldo: rond(x.inkomsten - x.uitgaven) }))
-    .sort((a, b) => b.jaar - a.jaar || b.kwartaal - a.kwartaal);
 
   // ── Debiteuren: wat staat er nog open ──
   const nu = new Date();
@@ -272,7 +149,7 @@ export async function GET() {
         factuur_nr: f.factuur_nr,
         klant: f.klant_naam,
         auto: `${f.auto_merk ?? ""} ${f.auto_model ?? ""}`.trim(),
-        bedrag: rond(brutoBedrag(f)),
+        bedrag: rond(factuurTotaal(f)),
         datum: f.datum,
         vervaldatum: f.vervaldatum,
         dagenOver,
@@ -282,7 +159,6 @@ export async function GET() {
     .sort((a, b) => (b.dagenOver ?? -9999) - (a.dagenOver ?? -9999));
 
   const openstaandTotaal = rond(debiteuren.reduce((s, d) => s + d.bedrag, 0));
-  const teLaat = debiteuren.filter((d) => (d.dagenOver ?? 0) > 0);
 
   // ── Crediteuren: inkoopfacturen die JG Mobility nog moet betalen ──
   // Zelfde vorm en logica als debiteuren (oudste/meest te laat bovenaan), maar
@@ -307,36 +183,37 @@ export async function GET() {
     .sort((a, b) => (b.dagenOver ?? -9999) - (a.dagenOver ?? -9999));
 
   const crediteurenTotaal = rond(crediteuren.reduce((s, c) => s + c.bedrag, 0));
-  const crediteurenTeLaat = crediteuren.filter((c) => (c.dagenOver ?? 0) > 0);
 
   // ── Genormaliseerd financieel overzicht ──
   // Verkoopfacturen bepalen de omzet; calculatordossiers leveren uitsluitend de
   // kostprijs van de verkochte auto. Inkoopfacturen leveren de echte algemene
   // bedrijfskosten en voorbelasting. Auto-inkoopfacturen worden niet nogmaals als
   // kosten geboekt, omdat de kostprijs al via het gekoppelde dossier wordt genomen.
-  const financieel = berekenBoekhouding({
-    verkopen: facturen.map((f) => {
-      const gevonden = zoekInkoop(f);
-      return {
-        id: f.id,
-        status: String(f.status ?? ""),
-        datum: f.datum,
-        vervaldatum: f.vervaldatum,
-        bruto: brutoBedrag(f),
-        btwType: String(f.btw_type ?? "marge"),
-        inkoop: gevonden?.inkoop ?? 0,
-        inkoopBekend: Boolean(gevonden && gevonden.inkoop > 0),
-      };
-    }),
-    inkopen: inkoopFacturen.map((f) => ({
+  const verkopen = facturen.map((f) => {
+    const gevonden = zoekInkoop(f);
+    return {
       id: f.id,
-      status: f.status,
+      status: String(f.status ?? ""),
       datum: f.datum,
       vervaldatum: f.vervaldatum,
-      bedragIncl: Number(f.bedrag_incl) || 0,
-      btwBedrag: Number(f.btw_bedrag) || 0,
-      categorie: f.categorie,
-    })),
+      bruto: factuurTotaal(f),
+      btwType: String(f.btw_type ?? "marge"),
+      inkoop: gevonden?.inkoop ?? 0,
+      inkoopBekend: Boolean(gevonden && gevonden.inkoop > 0),
+    };
+  });
+  const inkopen = inkoopFacturen.map((f) => ({
+    id: f.id,
+    status: f.status,
+    datum: f.datum,
+    vervaldatum: f.vervaldatum,
+    bedragIncl: Number(f.bedrag_incl) || 0,
+    btwBedrag: Number(f.btw_bedrag) || 0,
+    categorie: f.categorie,
+  }));
+  const financieel = berekenBoekhouding({
+    verkopen,
+    inkopen,
     consignaties: consignaties.map((c) => ({
       id: c.id,
       status: String(c.status ?? ""),
@@ -346,12 +223,16 @@ export async function GET() {
     })),
   });
 
-  // Ook bij een normale 21%-verkoop is de inkoopprijs nodig voor een kloppende
-  // brutowinst. Voeg ontbrekende koppelingen daarom toe aan dezelfde herstelrij.
-  for (const f of definitieveFacturen) {
-    const gevonden = zoekInkoop(f);
-    if (!gevonden || gevonden.inkoop <= 0) zonderInkoopAlgemeen.push(zoekDoel(f));
-  }
+  const verkochteAutos = facturen.flatMap((f, i) => {
+    if (!definitieveFacturen.includes(f)) return [];
+    const d = boekDatum(f);
+    return {
+      ...zoekDoel(f),
+      kenteken: f.auto_kenteken ?? "",
+      maand: d ? maandSleutel(d) : "",
+      winst: verkopen[i].inkoopBekend ? berekenBoekhouding({ verkopen: [verkopen[i]], inkopen: [], consignaties: [] }).resultaat.brutowinst : null,
+    };
+  });
 
   // ── Voorraadwaarde: uitsluitend eigen, onverkochte auto's ──
   // Consignatieauto's staan in hun eigen tabel en komen dus nooit als bezit in
@@ -362,32 +243,18 @@ export async function GET() {
     .reduce((s, d) => s + d.inkoop, 0);
 
   return Response.json({
-    perKwartaal,
-    inUit,
-    resultaat: {
-      omzet: financieel.resultaat.omzetExclBtw,
-      omzetInclBtw: financieel.verkoop.omzetInclBtw,
-      inkoopwaarde: financieel.resultaat.kostprijsAutos,
-      kosten: financieel.resultaat.bedrijfskostenExclBtw,
-      brutowinst: financieel.resultaat.brutowinst,
-      btwAfdracht: financieel.btw.saldo,
-      nettowinst: financieel.resultaat.nettowinst,
-    },
-    verkoop: financieel.verkoop,
-    inkoop: financieel.inkoop,
-    btw: financieel.btw,
+    maanden: berekenPerMaand({ verkopen, inkopen }),
+    verkochteAutos,
     consignatie: financieel.consignatie,
     debiteuren,
     debiteurenTotaal: openstaandTotaal,
-    debiteurenTeLaat: teLaat.length,
     crediteuren,
     crediteurenTotaal,
-    crediteurenTeLaat: crediteurenTeLaat.length,
     voorraadInkoop: rond(voorraadInkoop),
     // Facturen zonder betrouwbare kostprijskoppeling blijven zichtbaar. Zo lijkt
     // de winst nooit vollediger dan de onderliggende administratie werkelijk is.
-    zonderInkoop: dedupeHerstel(zonderInkoopAlgemeen),
-    afgeleideKoppelingen: dedupeHerstel(afgeleideKoppelingen),
+    zonderInkoop,
+    afgeleideKoppelingen,
   });
 }
 
@@ -398,9 +265,3 @@ type Herstelpunt = {
   dossier_id: number | null;
   auto_id: number | null;
 };
-
-/** Elk factuurnummer hoogstens één keer. */
-function dedupeHerstel(punten: Herstelpunt[]): Herstelpunt[] {
-  const gezien = new Set<string>();
-  return punten.filter((h) => (gezien.has(h.factuur_nr) ? false : gezien.add(h.factuur_nr)));
-}

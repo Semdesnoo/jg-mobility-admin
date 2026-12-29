@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import sql from "@/lib/db";
+import { bedragUit } from "@/lib/bedrag";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,7 +18,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   } = body;
 
   const getal = (w: unknown) =>
-    w === undefined || w === null || w === "" ? null : Number(String(w).replace(/[^0-9.,-]/g, "").replace(",", "."));
+    bedragUit(w == null ? null : String(w));
 
   const geaccepteerd_op =
     status === "geaccepteerd" ? new Date().toISOString().slice(0, 10) : undefined;
