@@ -185,7 +185,7 @@ export default function MarktTab() {
           >
             ● {live ? "Live data" : "Kennis-schatting"}
           </Pill>
-          <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.4) }}>
+          <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.62) }}>
             {relatieveTijd(data.gegenereerd_op)}
           </span>
           <Btn
@@ -296,7 +296,7 @@ export default function MarktTab() {
                   className="flex-shrink-0 mt-1"
                   style={{ width: 5, height: 5, backgroundColor: T.navy }}
                 />
-                <span style={body(11.5, T.ink(0.55))}>
+                <span style={body(11.5, T.ink(0.62))}>
                   <strong style={{ color: T.navy, fontWeight: 600 }}>{kop}</strong> — {tekst}
                 </span>
               </li>
@@ -326,7 +326,7 @@ export default function MarktTab() {
               </Chip>
             ))}
           </div>
-          <p className="mt-4" style={body(11, T.ink(0.42))}>
+          <p className="mt-4" style={body(11, T.ink(0.62))}>
             Hoe concreter de vraag, hoe scherper het antwoord. Noem gerust bouwjaren, brandstof,
             transmissie of een prijsplafond.
           </p>
@@ -335,7 +335,7 @@ export default function MarktTab() {
         <Panel title="3 · Zo leest u het" icon={<Compass size={14} style={{ color: T.navy }} />}>
           <div className="flex flex-col gap-3.5">
             <div>
-              <p style={micro(T.ink(0.45))}>Aanbod-score</p>
+              <p style={micro(T.ink(0.62))}>Aanbod-score</p>
               <p className="mt-1" style={body(11.5, T.ink(0.58))}>
                 Hoeveel exemplaren er nu te koop staan, op een schaal van 1 tot 10.{" "}
                 <strong style={{ color: T.navy, fontWeight: 600 }}>Laag is gunstig</strong> — weinig
@@ -343,7 +343,7 @@ export default function MarktTab() {
               </p>
             </div>
             <div>
-              <p style={micro(T.ink(0.45))}>Vraag-score</p>
+              <p style={micro(T.ink(0.62))}>Vraag-score</p>
               <p className="mt-1" style={body(11.5, T.ink(0.58))}>
                 Hoe hard er naar het model gezocht wordt.{" "}
                 <strong style={{ color: T.navy, fontWeight: 600 }}>Hoog is gunstig</strong> — snellere
@@ -351,14 +351,14 @@ export default function MarktTab() {
               </p>
             </div>
             <div>
-              <p style={micro(T.ink(0.45))}>Kans</p>
+              <p style={micro(T.ink(0.62))}>Kans</p>
               <p className="mt-1" style={body(11.5, T.ink(0.58))}>
                 Vraag min aanbod, teruggerekend naar een cijfer van 1 tot 10. Vanaf 7 groen: kopen
                 waar u kunt. Onder de 5 rood: alleen bij een scherpe inkoop.
               </p>
             </div>
             <div>
-              <p style={micro(T.ink(0.45))}>Markttemperatuur</p>
+              <p style={micro(T.ink(0.62))}>Markttemperatuur</p>
               <p className="mt-1" style={body(11.5, T.ink(0.58))}>
                 Het klimaat van de hele markt. 8 of hoger is een hete markt (snel handelen, prijzen
                 lopen op), onder de 4 een koude markt (voorzichtig inkopen, langere standtijd).
@@ -371,8 +371,8 @@ export default function MarktTab() {
       <Panel flush>
         <div className="flex flex-col md:flex-row md:items-center gap-4 px-4 md:px-5 py-4">
           <div className="flex items-center gap-2.5 flex-shrink-0">
-            <Radar size={16} style={{ color: T.ink(0.3) }} />
-            <span style={micro(T.ink(0.45))}>Bronnen</span>
+            <Radar size={16} style={{ color: T.ink(0.62) }} />
+            <span style={micro(T.ink(0.62))}>Bronnen</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {["Marktplaats", "AutoScout24", "AutoWeek"].map((b) => (
@@ -381,7 +381,7 @@ export default function MarktTab() {
               </Pill>
             ))}
           </div>
-          <p className="md:ml-auto" style={body(11, T.ink(0.42))}>
+          <p className="md:ml-auto" style={body(11, T.ink(0.62))}>
             Elke analyse zoekt live en duurt ongeveer 25 tot 45 seconden. Laat het scherm open staan.
           </p>
         </div>
@@ -467,7 +467,7 @@ export default function MarktTab() {
             flush
           >
             {hot.length === 0 ? (
-              <p className="p-4 md:p-5" style={body(12, T.ink(0.45))}>
+              <p className="p-4 md:p-5" style={body(12, T.ink(0.62))}>
                 Deze analyse leverde geen concrete inkoopkansen op. Probeer een bredere zoekterm of
                 draai de volledige marktpuls.
               </p>
@@ -518,7 +518,7 @@ export default function MarktTab() {
                                 fontFamily: T.inter,
                                 fontSize: 11,
                                 lineHeight: 1.5,
-                                color: T.ink(0.5),
+                                color: T.ink(0.62),
                                 display: "-webkit-box",
                                 WebkitLineClamp: 2,
                                 WebkitBoxOrient: "vertical",
@@ -536,7 +536,7 @@ export default function MarktTab() {
                           {fmt(m.gem_prijs)}
                         </Td>
                         <Td>
-                          <span className="block" style={{ ...micro(T.ink(0.4)), fontSize: 9 }}>
+                          <span className="block" style={{ ...micro(T.ink(0.62)), fontSize: 9 }}>
                             {m.aanbod_score}/10
                           </span>
                           <div className="mt-1" style={{ width: 84 }}>
@@ -544,7 +544,7 @@ export default function MarktTab() {
                           </div>
                         </Td>
                         <Td>
-                          <span className="block" style={{ ...micro(T.ink(0.4)), fontSize: 9 }}>
+                          <span className="block" style={{ ...micro(T.ink(0.62)), fontSize: 9 }}>
                             {m.vraag_score}/10
                           </span>
                           <div className="mt-1" style={{ width: 84 }}>
@@ -575,7 +575,7 @@ export default function MarktTab() {
             meta={`${segmenten.length}`}
           >
             {segmenten.length === 0 ? (
-              <p style={body(12, T.ink(0.45))}>Geen segmenten met een duidelijke beweging gevonden.</p>
+              <p style={body(12, T.ink(0.62))}>Geen segmenten met een duidelijke beweging gevonden.</p>
             ) : (
               <div className="flex flex-col gap-4">
                 {segmenten.map((s, i) => (
@@ -594,7 +594,7 @@ export default function MarktTab() {
                     </div>
                     <Meter value={s.score} max={10} color={scoreKleur(s.score)} height={5} />
                     {s.reden && (
-                      <p className="mt-1.5" style={body(11, T.ink(0.45))}>
+                      <p className="mt-1.5" style={body(11, T.ink(0.62))}>
                         {s.reden}
                       </p>
                     )}
@@ -610,7 +610,7 @@ export default function MarktTab() {
             meta={`${vermijden.length}`}
           >
             {vermijden.length === 0 ? (
-              <p style={body(12, T.ink(0.45))}>
+              <p style={body(12, T.ink(0.62))}>
                 Geen modellen die op dit moment uitgesproken afgeraden worden.
               </p>
             ) : (
@@ -625,7 +625,7 @@ export default function MarktTab() {
                       <p style={{ fontFamily: T.inter, fontSize: 12.5, fontWeight: 600, color: T.navy }}>
                         {t.merk} {t.model}
                       </p>
-                      <p className="mt-0.5" style={body(11, T.ink(0.5))}>
+                      <p className="mt-0.5" style={body(11, T.ink(0.62))}>
                         {t.reden}
                       </p>
                     </div>

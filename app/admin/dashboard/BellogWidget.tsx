@@ -239,7 +239,7 @@ export default function BellogWidget() {
         ) : gefilterd.length === 0 ? (
           <div className="text-center py-12">
             <PhoneIncoming size={24} className="mx-auto mb-3" style={{ color: "rgba(0,19,55,0.12)" }} />
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.3)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               {filter === "vandaag" ? "Geen oproepen vandaag" : "Nog geen oproepen gelogd"}
             </p>
           </div>
@@ -267,13 +267,13 @@ export default function BellogWidget() {
                     {o.naam || o.nummer || "Onbekend nummer"}
                   </span>
                   {o.naam && o.nummer && (
-                    <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {o.nummer}
                     </span>
                   )}
                   <span
                     className="text-[10px] ml-auto flex-shrink-0"
-                    style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}
+                    style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                   >
                     {o.datum === vandaag()
                       ? o.tijd
@@ -281,7 +281,7 @@ export default function BellogWidget() {
                   </span>
                 </div>
                 {o.notitie && (
-                  <p className="text-xs" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {o.notitie}
                   </p>
                 )}
@@ -306,7 +306,7 @@ export default function BellogWidget() {
                   title="Maak lead aan"
                   className="p-1.5 transition-all hover:opacity-70"
                 >
-                  <UserPlus size={11} style={{ color: "rgba(0,19,55,0.4)" }} />
+                  <UserPlus size={11} style={{ color: "rgba(0,19,55,0.62)" }} />
                 </button>
                 {o.terugbellen && (
                   <button
@@ -315,7 +315,7 @@ export default function BellogWidget() {
                     className="p-1.5 transition-all hover:opacity-70"
                   >
                     {o.afgehandeld ? (
-                      <RotateCcw size={11} style={{ color: "rgba(0,19,55,0.3)" }} />
+                      <RotateCcw size={11} style={{ color: "rgba(0,19,55,0.62)" }} />
                     ) : (
                       <Check size={11} style={{ color: "#16a34a" }} />
                     )}

@@ -67,7 +67,7 @@ const STANDAARD = { fee: 10, looptijd: 6, uitbetaling: 0, terugname: 50 } as con
 const getal = (w: unknown) => Number(String(w ?? "").replace(/[^0-9.,-]/g, "").replace(",", ".")) || 0;
 
 const S = {
-  label: { color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
+  label: { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
   veld: { border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", backgroundColor: "#fafafa", borderRadius: "var(--radius-control)" } as React.CSSProperties,
 };
 
@@ -392,7 +392,7 @@ export default function CosignatieContent() {
           Consignatie
         </h2>
         <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: "rgba(0,19,55,0.08)" }} />
-        <p className="hidden md:block min-w-0 truncate text-[10px] uppercase tracking-[0.14em]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+        <p className="hidden md:block min-w-0 truncate text-[10px] uppercase tracking-[0.14em]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           {telPer("nieuw")} nieuw · {telPer("geaccepteerd")} te contracteren · {telPer("lopend")} in verkoop
         </p>
         <button
@@ -515,7 +515,7 @@ export default function CosignatieContent() {
             <p className="text-base font-bold mt-4" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
               {filterStatus === "nieuw" ? "Geen nieuwe aanvragen" : filterStatus === "alle" ? "Nog geen aanvragen" : filterStatus === "archief" ? "Het archief is leeg" : `Niets ${STATUS_LABELS[filterStatus]?.label.toLowerCase() ?? ""}`}
             </p>
-            <p className="text-sm mt-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-sm mt-1 text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               {filterStatus === "archief" ? "Hier komen aanvragen die je zelf archiveert of hebt afgewezen." : "Voeg een klant toe of wacht op aanvragen via de website."}
             </p>
           </div>
@@ -588,26 +588,26 @@ function Kaart({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5 flex-wrap">
             <p className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
-              {a.merk} {a.model}{" "}<span style={{ fontWeight: 400, color: "rgba(0,19,55,0.5)" }}>{a.bouwjaar}</span>
+              {a.merk} {a.model}{" "}<span style={{ fontWeight: 400, color: "rgba(0,19,55,0.62)" }}>{a.bouwjaar}</span>
             </p>
             <span className="text-[10px] px-1.5 py-0.5 font-semibold" style={{ backgroundColor: sl.bg, color: sl.color, fontFamily: "var(--font-inter)", borderRadius: 999 }}>{sl.label}</span>
             {a.status === "lopend" && dagenInVerkoop !== null && (
-              <span className="text-[10px] px-1.5 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", borderRadius: 999 }}>
+              <span className="text-[10px] px-1.5 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", borderRadius: 999 }}>
                 dag {dagenInVerkoop}
               </span>
             )}
           </div>
-          <p className="text-xs" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {a.naam}{a.email ? ` · ${a.email}` : ""}{a.telefoon ? ` · ${a.telefoon}` : ""}
           </p>
         </div>
         <div className="text-right flex-shrink-0">
           {a.vraagprijs && <p className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>{toonBedrag(a.vraagprijs, { minimaal: AUTO_ONDERGRENS })}</p>}
-          <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {a.datum}{a.aantal_fotos > 0 ? ` · ${a.aantal_fotos} foto's` : ""}
           </p>
         </div>
-        {open ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />}
+        {open ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />}
       </button>
 
       {open && (
@@ -640,7 +640,7 @@ function Kaart({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* ── Links: gegevens + marktprijzen ── */}
             <div>
-              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Klant &amp; voertuig</p>
+              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Klant &amp; voertuig</p>
               <div className="grid grid-cols-1 gap-2 mb-4">
                 {([
                   { label: "Naam", field: "naam" as const },
@@ -653,7 +653,7 @@ function Kaart({
                   { label: "Km-stand", field: "km" as const },
                 ]).map(({ label, field }) => (
                   <div key={field} className="flex items-center gap-2">
-                    <span className="text-[10px] flex-shrink-0" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)", width: 80 }}>{label}</span>
+                    <span className="text-[10px] flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", width: 80 }}>{label}</span>
                     <input
                       type="text" title={label} placeholder={label}
                       defaultValue={(a as unknown as Record<string, string>)[field] ?? ""}
@@ -666,7 +666,7 @@ function Kaart({
 
               {/* Marktprijzen */}
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Marktprijzen online</p>
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Marktprijzen online</p>
                 <button type="button" onClick={() => onMarktprijzen(a.id)} disabled={prijzenLaden} className="flex items-center gap-1 text-[10px] px-2 py-1 transition-all hover:opacity-70 disabled:opacity-40" style={{ border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)" }}>
                   <RefreshCw size={9} className={prijzenLaden ? "animate-spin" : ""} />{prijzenLaden ? "Zoeken..." : "Ophalen"}
                 </button>
@@ -676,21 +676,21 @@ function Kaart({
                   {Object.entries(prijzen).map(([platform, prijs]) => (
                     <div key={platform} className="flex items-center justify-between py-1">
                       <div className="flex items-center gap-1.5">
-                        <ExternalLink size={9} style={{ color: "rgba(0,19,55,0.3)" }} />
-                        <span className="text-xs" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>{PLATFORMS[platform] ?? platform}</span>
+                        <ExternalLink size={9} style={{ color: "rgba(0,19,55,0.62)" }} />
+                        <span className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{PLATFORMS[platform] ?? platform}</span>
                       </div>
                       <span className="text-xs font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{toonBedrag(prijs, { minimaal: AUTO_ONDERGRENS })}</span>
                     </div>
                   ))}
                   <div className="flex items-center justify-between pt-2 mt-1" style={{ borderTop: "1px solid rgba(0,19,55,0.07)" }}>
-                    <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Gemiddeld</span>
+                    <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Gemiddeld</span>
                     <span className="text-xs font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                       {toonBedrag(Object.values(prijzen).reduce((s, p) => s + (bedragUit(p) ?? 0), 0) / Object.values(prijzen).length)}
                     </span>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>Nog niet opgehaald — klik op &quot;Ophalen&quot;.</p>
+                <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Nog niet opgehaald — klik op &quot;Ophalen&quot;.</p>
               )}
 
               {a.opmerking && (
@@ -699,7 +699,7 @@ function Kaart({
                 </div>
               )}
 
-              <p className="text-xs font-bold mb-1.5 mt-4 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Interne notitie</p>
+              <p className="text-xs font-bold mb-1.5 mt-4 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Interne notitie</p>
               <textarea defaultValue={a.notitie} rows={3} onBlur={(e) => { if (e.target.value !== a.notitie) onPatch(a.id, { notitie: e.target.value }); }} placeholder="Intern bijhouden wat er besproken is..." className="w-full px-3 py-2 text-xs outline-none resize-none" style={{ ...S.veld, lineHeight: 1.6 }} />
             </div>
 
@@ -708,8 +708,8 @@ function Kaart({
               {/* STAP 1 — Nieuw: beoordelen */}
               {a.status === "nieuw" && (
                 <div style={{ border: "1px solid rgba(0,19,55,0.1)", borderRadius: "var(--radius-card)", padding: 16 }}>
-                  <p className="text-xs font-bold mb-1 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>Stap 1 · Beoordelen</p>
-                  <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                  <p className="text-xs font-bold mb-1 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Stap 1 · Beoordelen</p>
+                  <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                     Bekijk de auto, haal eventueel marktprijzen op, en beslis of je de auto in consignatie neemt.
                   </p>
                   <div className="flex gap-2">
@@ -737,7 +737,7 @@ function Kaart({
               {a.status === "afgewezen" && (
                 <div style={{ border: "1px solid #fecaca", borderRadius: "var(--radius-card)", padding: 16, backgroundColor: "#fef2f2" }}>
                   <p className="text-sm font-bold mb-1" style={{ color: "#b91c1c", fontFamily: "var(--font-inter)" }}>Afgewezen</p>
-                  <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>Deze aanvraag is afgewezen. Je kunt hem alsnog accepteren of verwijderen.</p>
+                  <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Deze aanvraag is afgewezen. Je kunt hem alsnog accepteren of verwijderen.</p>
                   <button type="button" onClick={() => onStatus(a.id, "nieuw")} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all hover:-translate-y-0.5" style={{ border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)" }}>
                     Terugzetten naar nieuw
                   </button>
@@ -826,7 +826,7 @@ function ContractStap({
   return (
     <div style={{ border: "1px solid rgba(29,78,216,0.25)", borderRadius: "var(--radius-card)", padding: 16, backgroundColor: "#f5f8ff" }}>
       <p className="text-xs font-bold mb-1 uppercase tracking-wider" style={{ color: "#1d4ed8", fontFamily: "var(--font-inter)" }}>Stap 2 · Contract opstellen</p>
-      <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+      <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
         Vul de contractafspraken in en stuur het consignatiecontract als PDF naar de klant.
       </p>
       <div className="grid grid-cols-2 gap-2 mb-3">
@@ -890,7 +890,7 @@ function VerkoopStap({
   return (
     <div style={{ border: "1px solid rgba(21,128,61,0.25)", borderRadius: "var(--radius-card)", padding: 16, backgroundColor: "#f2fbf5" }}>
       <p className="text-xs font-bold mb-1 uppercase tracking-wider" style={{ color: "#15803d", fontFamily: "var(--font-inter)" }}>Stap 3 · In verkoop</p>
-      <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+      <p className="text-[12px] mb-3" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
         {gemaild ? `Contract gemaild op ${gemaild.toLocaleDateString("nl-NL")}. ` : ""}
         De auto staat in de verkoop.
       </p>
@@ -899,7 +899,7 @@ function VerkoopStap({
       <div className="flex items-center justify-between px-3 py-2.5 mb-3" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.08)", borderRadius: "var(--radius-control)" }}>
         <div className="min-w-0">
           <p className="text-[12px] font-semibold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>Automatische update om de week</p>
-          <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {autoUpdates
               ? (laatste ? `Laatste: ${laatste.toLocaleDateString("nl-NL")} · volgende over ${volgende} dag${volgende !== 1 ? "en" : ""}` : "Eerste update binnen 14 dagen")
               : "Staat uit — geen automatische mails"}
@@ -970,15 +970,15 @@ function VerkoopStap({
             <button type="button" onClick={onMail} disabled={contractLaden} className="inline-flex items-center justify-center gap-2 w-full py-2.5 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 disabled:opacity-50" style={{ backgroundColor: "#1d4ed8", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control)", boxShadow: "0 6px 16px -8px rgba(29,78,216,0.5)" }}>
               {contractLaden ? <><RefreshCw size={14} className="animate-spin" /> Versturen...</> : <><Send size={14} /> Gewijzigd contract opnieuw mailen</>}
             </button>
-            <p className="text-[10px] mt-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", lineHeight: 1.5 }}>
+            <p className="text-[10px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.5 }}>
               Wijzigingen worden direct opgeslagen. De klant krijgt de nieuwste versie als PDF, met hetzelfde contractnummer.
             </p>
           </div>
         )}
 
         <div className="flex items-center gap-1.5 mt-1">
-          <Clock size={11} style={{ color: "rgba(0,19,55,0.35)" }} />
-          <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <Clock size={11} style={{ color: "rgba(0,19,55,0.62)" }} />
+          <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {a.contract_nr ? `Contract ${a.contract_nr}` : "Nog geen contractnummer"}
           </span>
         </div>

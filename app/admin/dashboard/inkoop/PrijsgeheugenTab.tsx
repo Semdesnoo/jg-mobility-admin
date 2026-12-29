@@ -254,7 +254,7 @@ export default function PrijsgeheugenTab() {
       )}
 
       {/* ── Wat de tool ervan leert ── */}
-      <Panel title="Wat de taxatietool hiermee doet" icon={<Brain size={13} style={{ color: T.ink(0.35) }} />}>
+      <Panel title="Wat de taxatietool hiermee doet" icon={<Brain size={13} style={{ color: T.ink(0.62) }} />}>
         <p style={body(12.5, T.ink(0.65))}>
           De tool kijkt naar vraagprijzen van vergelijkbare auto&apos;s op internet. Wat er in het echt
           betaald wordt ligt daaronder, en hoevéél daaronder was tot nu toe een aanname: 4%.{" "}
@@ -346,12 +346,12 @@ export default function PrijsgeheugenTab() {
       {/* ── De keten per verkochte auto ── */}
       <Panel
         title="Wat elke auto werkelijk deed"
-        icon={<TrendingDown size={13} style={{ color: T.ink(0.35) }} />}
+        icon={<TrendingDown size={13} style={{ color: T.ink(0.62) }} />}
         meta={`${verkocht.length} verkocht`}
         flush
         actions={
           <div className="relative">
-            <Search size={12} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.ink(0.3) }} />
+            <Search size={12} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.ink(0.62) }} />
             <input
               type="text"
               value={zoek}
@@ -391,7 +391,7 @@ export default function PrijsgeheugenTab() {
                     <span className="block" style={{ fontWeight: 600, color: T.navy }}>
                       {naam(a)}
                     </span>
-                    <span className="block" style={{ fontSize: 10, color: T.ink(0.4) }}>
+                    <span className="block" style={{ fontSize: 10, color: T.ink(0.62) }}>
                       {[a.kenteken || null, a.bouwjaar || null].filter(Boolean).join(" · ")}
                     </span>
                   </Td>
@@ -433,7 +433,7 @@ export default function PrijsgeheugenTab() {
       {/* ── Wat er nu staat ── */}
       <Panel
         title="Nu in de voorraad"
-        icon={<Car size={13} style={{ color: T.ink(0.35) }} />}
+        icon={<Car size={13} style={{ color: T.ink(0.62) }} />}
         meta={`${voorraad.length} ${voorraad.length === 1 ? "auto" : "auto's"}`}
         flush
       >
@@ -467,7 +467,7 @@ export default function PrijsgeheugenTab() {
                       <span className="block" style={{ fontWeight: 600, color: T.navy }}>
                         {naam(a)}
                       </span>
-                      <span className="block" style={{ fontSize: 10, color: T.ink(0.4) }}>
+                      <span className="block" style={{ fontSize: 10, color: T.ink(0.62) }}>
                         {[a.kenteken || null, a.bouwjaar || null].filter(Boolean).join(" · ")}
                       </span>
                     </Td>

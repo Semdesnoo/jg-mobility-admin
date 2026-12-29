@@ -75,7 +75,7 @@ export default function InkoopContent({
   ];
 
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       {/* ── Kop: één regel, met live kerncijfers rechts ── */}
       <header
         className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
@@ -88,7 +88,7 @@ export default function InkoopContent({
           Inkoop &amp; Taxatie
         </h2>
         <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.35))}>
+        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
           {actieveTab.context}
         </p>
 
@@ -101,7 +101,7 @@ export default function InkoopContent({
               className={`${i > 0 ? "hidden sm:flex" : "flex"} flex-col items-end justify-center px-3 md:px-4`}
               style={{ borderLeft: i > 0 ? `1px solid ${T.line}` : undefined }}
             >
-              <span style={{ ...micro(T.ink(0.32)), fontSize: 8.5 }}>{k.label}</span>
+              <span style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>{k.label}</span>
               <span style={num(15)}>{k.waarde}</span>
             </div>
           ))}

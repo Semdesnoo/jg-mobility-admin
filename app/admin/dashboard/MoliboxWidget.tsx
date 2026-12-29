@@ -4,7 +4,7 @@ import { LayoutGrid, Clock } from "lucide-react";
 
 export default function MoliboxWidget() {
   return (
-    <div className="p-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+    <div className="p-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
       <div className="flex items-center gap-2 mb-5">
         <LayoutGrid size={15} style={{ color: "#001337" }} />
         <h2 className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
@@ -12,7 +12,7 @@ export default function MoliboxWidget() {
         </h2>
         <span
           className="text-[10px] px-1.5 py-0.5 tracking-widest uppercase"
-          style={{ backgroundColor: "rgba(0,19,55,0.06)", color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}
+          style={{ backgroundColor: "rgba(0,19,55,0.06)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
         >
           Binnenkort
         </span>
@@ -30,10 +30,10 @@ export default function MoliboxWidget() {
           >
             <Clock size={14} className="flex-shrink-0 mt-0.5" style={{ color: "rgba(0,19,55,0.2)" }} />
             <div>
-              <p className="text-xs font-semibold mb-1" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-xs font-semibold mb-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 {item.label}
               </p>
-              <p className="text-xs" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 {item.desc}
               </p>
             </div>

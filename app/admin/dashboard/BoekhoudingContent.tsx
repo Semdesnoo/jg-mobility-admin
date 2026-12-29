@@ -105,7 +105,7 @@ function Kaart({ titel, icon: Icon, toelichting, children }: {
           </div>
           <h3 className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: NAVY }}>{titel}</h3>
         </div>
-        {toelichting && <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.46)", lineHeight: 1.6 }}>{toelichting}</p>}
+        {toelichting && <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", lineHeight: 1.6 }}>{toelichting}</p>}
       </div>
       {children}
     </section>
@@ -124,7 +124,7 @@ function Regel({ label, bedrag, teken = "", zwaar = false, kleur, toelichting }:
     <div className="flex items-start justify-between gap-4 px-5 py-3" style={{ borderTop: zwaar ? "1px solid rgba(0,19,55,0.13)" : "1px solid rgba(0,19,55,0.045)" }}>
       <div>
         <p className={zwaar ? "text-sm font-bold" : "text-sm"} style={{ color: zwaar ? NAVY : GRIJS }}>{label}</p>
-        {toelichting && <p className="text-[10px] mt-0.5" style={{ color: "rgba(0,19,55,0.38)" }}>{toelichting}</p>}
+        {toelichting && <p className="text-[10px] mt-0.5" style={{ color: "rgba(0,19,55,0.62)" }}>{toelichting}</p>}
       </div>
       <p className={zwaar ? "text-base font-bold" : "text-sm font-semibold"} style={{ color: kleur ?? NAVY, fontFamily: zwaar ? "var(--font-playfair)" : "var(--font-inter)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
         {teken}{euro(bedrag)}
@@ -192,7 +192,7 @@ export default function BoekhoudingContent({ onNavigeer }: {
     <div>
       <div className="px-4 md:px-8 pt-4 md:pt-5 pb-4" style={{ borderBottom: "1px solid rgba(0,19,55,0.08)" }}>
         <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: NAVY }}>Boekhouding</h2>
-        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)" }}>
+        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)" }}>
           Verkoop, inkoop, voorraad en consignatie in één financieel overzicht
         </p>
       </div>

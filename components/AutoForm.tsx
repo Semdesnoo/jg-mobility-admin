@@ -618,7 +618,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
               {aiFout}
             </p>
           )}
-          <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Vul het kenteken in — RDW vult de specs automatisch in. Zodra de API key actief is vult AI ook de uitvoering, omschrijving en opties in.
           </p>
 
@@ -649,7 +649,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
                 Een VIN heeft 17 tekens — er staan er nu {form.vin.length}. Je kunt gewoon opslaan, maar controleer het even.
               </p>
             ) : (
-              <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 Overtypen van het kentekenbewijs of de ruitsticker. Alleen zichtbaar in het dashboard — dit komt nooit op de website te staan.
               </p>
             )}
@@ -711,7 +711,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
               </div>
               {/* Het andere bedrag er meteen bij: zo zie je bij het intikken van een
                   bestelbus wat de klant met btw kwijt is, zonder zelf te rekenen. */}
-              <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 {form.btw === "Marge"
                   ? "Marge — geen btw om apart te tonen."
                   : Number(form.prijs) > 0
@@ -819,11 +819,11 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
             style={{ borderColor: "rgba(0,19,55,0.2)" }}
             onClick={() => fotoInputRef.current?.click()}
           >
-            <Upload size={24} className="mx-auto mb-3" style={{ color: "rgba(0,19,55,0.3)" }} />
+            <Upload size={24} className="mx-auto mb-3" style={{ color: "rgba(0,19,55,0.62)" }} />
             <p className="text-sm font-semibold mb-1" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
               Klik om foto&apos;s te uploaden
             </p>
-            <p className="text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               JPG, PNG, WEBP — meerdere bestanden tegelijk selecteren
             </p>
             <input
@@ -838,7 +838,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
 
           {fotos.length > 0 && (
             <>
-              <p className="text-xs mt-3 mb-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-xs mt-3 mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 Sleep foto&apos;s om de volgorde te wijzigen — de eerste foto wordt de hoofdfoto
               </p>
               <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
@@ -908,7 +908,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
             de teller, wat moet ik van de staat verwachten? Vul je het
             hier in, dan staat het op de autopagina en hoeft niemand ernaar te vragen. */}
         <Sectie titel="Advertentie-details">
-          <p className="text-xs mb-5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs mb-5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Alles hieronder is optioneel. Laat je een veld leeg, dan blijft dat blok op de
             website gewoon weg — er komt dus nooit een lege regel op de autopagina.
           </p>
@@ -930,7 +930,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
                   Gebruik een directe link naar het bestand (.mp4).
                 </p>
               ) : (
-                <p className="text-xs mt-1.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-xs mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Directe link naar het bestand (.mp4). De bezoeker kan hem openen vanuit de fotogalerij.
                 </p>
               )}
@@ -995,7 +995,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
               <h3 className="text-sm font-bold mb-1.5" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
                 Bedrijfswagen
               </h3>
-              <p className="text-xs mb-4" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-xs mb-4" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 Waar een zakelijke koper op selecteert. Wat je leeg laat zet de website op
                 &quot;Op aanvraag&quot; — daar is het geen gemis, want hij belt er toch over.
               </p>
@@ -1040,7 +1040,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
         {/* ── OMSCHRIJVING ── */}
         <Sectie titel="Omschrijving">
           <div className="flex justify-between items-center mb-3">
-            <p className="text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               Schrijf zelf of laat AI genereren op basis van de kenmerken
             </p>
             <button
@@ -1104,7 +1104,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
                 <p className="text-sm font-semibold mb-1" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                   Opties worden opgezocht…
                 </p>
-                <p className="text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Uitrusting, trim-niveau en opties voor dit model en bouwjaar
                 </p>
               </div>

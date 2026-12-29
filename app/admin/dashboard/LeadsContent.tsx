@@ -41,7 +41,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string; bg: string }
 };
 
 const S = {
-  label: { color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
+  label: { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
   veld: { border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", backgroundColor: "#fafafa" } as React.CSSProperties,
 };
 
@@ -137,7 +137,7 @@ export default function LeadsContent() {
       <div className="px-4 md:px-8 py-4 md:py-5 flex items-center justify-between sticky top-0 z-10" style={{ backgroundColor: "#ffffff", borderBottom: "1px solid rgba(0,19,55,0.08)" }}>
         <div>
           <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Lead Tracker</h2>
-          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {leads.length} leads{nieuwLeads > 0 ? ` · ${nieuwLeads} nieuw` : ""}
           </p>
         </div>
@@ -148,7 +148,7 @@ export default function LeadsContent() {
 
       <div className="p-4 md:p-8">
         {toonNieuw && (
-          <div className="mb-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="mb-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={S.label}>Nieuwe lead</p>
             </div>
@@ -208,10 +208,10 @@ export default function LeadsContent() {
         {loading ? (
           <div className="flex items-center justify-center py-24"><div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(0,19,55,0.1)", borderTopColor: "#001337" }} /></div>
         ) : leads.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <Target size={40} style={{ color: "rgba(0,19,55,0.1)" }} />
             <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Geen leads</p>
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Voeg leads toe en houd bij in welke fase ze zitten.</p>
+            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Voeg leads toe en houd bij in welke fase ze zitten.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -219,7 +219,7 @@ export default function LeadsContent() {
               const sl = STATUS_LABELS[l.status] ?? STATUS_LABELS.nieuw;
               const isOpen = openId === l.id;
               return (
-                <div key={l.id} style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+                <div key={l.id} style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
                   <button onClick={() => setOpenId(isOpen ? null : l.id)} className="w-full flex items-center gap-4 px-5 py-4 text-left transition-all hover:bg-gray-50">
                     <div className="flex-shrink-0 flex items-center justify-center text-sm font-bold" style={{ width: 36, height: 36, backgroundColor: sl.bg, color: sl.color, fontFamily: "var(--font-playfair)" }}>
                       {(l.naam || "?").slice(0, 2).toUpperCase()}
@@ -228,23 +228,23 @@ export default function LeadsContent() {
                       <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                         <p className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>{l.naam || "Naamloos"}</p>
                         <span className="text-[10px] px-1.5 py-0.5 font-semibold" style={{ backgroundColor: sl.bg, color: sl.color, fontFamily: "var(--font-inter)" }}>{sl.label}</span>
-                        <span className="text-[10px] px-1.5 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>{BRONNEN[l.bron] ?? l.bron}</span>
+                        <span className="text-[10px] px-1.5 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{BRONNEN[l.bron] ?? l.bron}</span>
                       </div>
-                      <p className="text-xs" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                      <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         {[l.telefoon, l.email, l.interesse ? `Interesse: ${l.interesse}` : "", l.budget ? `Budget: €${l.budget}` : ""].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    <p className="text-[10px] flex-shrink-0 mr-2" style={{ color: "rgba(0,19,55,0.3)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[10px] flex-shrink-0 mr-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {new Date(l.aangemaakt).toLocaleDateString("nl-NL")}
                     </p>
-                    {isOpen ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />}
+                    {isOpen ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />}
                   </button>
 
                   {isOpen && (
                     <div className="px-5 pb-5" style={{ borderTop: "1px solid rgba(0,19,55,0.06)" }}>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
                         <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Details</p>
+                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Details</p>
                           <table className="text-xs w-full" style={{ fontFamily: "var(--font-inter)" }}>
                             <tbody>
                               {[
@@ -255,13 +255,13 @@ export default function LeadsContent() {
                                 ["Interesse", l.interesse],
                                 ["Budget", l.budget ? `€${l.budget}` : ""],
                               ].filter(([, v]) => v).map(([lbl, v]) => (
-                                <tr key={lbl}><td className="py-0.5 pr-3" style={{ color: "rgba(0,19,55,0.45)", width: 80 }}>{lbl}</td><td className="py-0.5 font-semibold" style={{ color: "#001337" }}>{v}</td></tr>
+                                <tr key={lbl}><td className="py-0.5 pr-3" style={{ color: "rgba(0,19,55,0.62)", width: 80 }}>{lbl}</td><td className="py-0.5 font-semibold" style={{ color: "#001337" }}>{v}</td></tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
                         <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Pipeline status</p>
+                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Pipeline status</p>
                           <div className="flex flex-col gap-1.5 mb-3">
                             {Object.entries(STATUS_LABELS).map(([key, val]) => (
                               <button key={key} onClick={() => updateStatus(l.id, key)}
@@ -272,7 +272,7 @@ export default function LeadsContent() {
                               </button>
                             ))}
                           </div>
-                          <p className="text-xs font-bold mb-1.5 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Notitie</p>
+                          <p className="text-xs font-bold mb-1.5 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Notitie</p>
                           <textarea defaultValue={l.notitie} rows={3} onBlur={(e) => { if (e.target.value !== l.notitie) updateNotitie(l.id, e.target.value); }} placeholder="Opvolging, afspraken..." className="w-full px-3 py-2 text-xs outline-none resize-none" style={{ ...S.veld, lineHeight: 1.6 }} />
                           <div className="flex items-center justify-between mt-3 flex-wrap gap-2">
                             <div className="flex gap-2 flex-wrap">

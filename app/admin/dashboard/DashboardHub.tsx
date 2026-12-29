@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Car,
   Handshake,
-  Aperture,
   Share2,
   FileText,
   RefreshCw,
@@ -21,7 +20,6 @@ import {
   BarChart2,
   Search,
   Pencil,
-  LayoutGrid,
   CheckCircle2,
   Package,
   Wallet,
@@ -34,13 +32,8 @@ import {
   TrendingUp,
   Cpu,
   Bell,
-  Banknote,
   ChevronRight,
-  Radar,
   Inbox,
-  FileSignature,
-  ArrowLeftRight,
-  Receipt,
   Menu,
   X,
   Printer,
@@ -49,10 +42,10 @@ import {
   MailCheck,
   Star,
   StickyNote,
-  BadgeEuro,
 } from "lucide-react";
 import DeleteButton from "./DeleteButton";
 import Dropdown from "./Dropdown";
+import SnelZoeken from "./SnelZoeken";
 import KlantenContent from "./KlantenContent";
 import AfsprakenContent from "./AfsprakenContent";
 import InkoopContent from "./InkoopContent";
@@ -117,62 +110,72 @@ type Dossier = {
 
 type IconProps = { size?: number; style?: React.CSSProperties; className?: string };
 
-type NavItem = { id: Tab; label: string; icon: React.ComponentType<IconProps> };
+type NavItem = { id: Tab; label: string };
 
-// Menu gegroepeerd onder kopjes (zoals een dashboard met secties).
-// `icon` blijft beschikbaar per groep; de items dragen hun eigen icoon in de zijbalk.
+// Een groep met één pagina is een gewone knop; met meer pagina's klapt hij uit.
 const NAV_GROUPS: { title: string; icon: React.ComponentType<IconProps>; items: NavItem[] }[] = [
+  { title: "Overzicht", icon: LayoutDashboard, items: [{ id: "dashboard", label: "Overzicht" }] },
   {
-    title: "Dashboard",
-    icon: LayoutDashboard,
+    title: "Aanvragen",
+    icon: Inbox,
     items: [
-      { id: "dashboard",    label: "Dashboard",       icon: LayoutDashboard },
-      { id: "statistieken", label: "Statistieken",    icon: BarChart2 },
-      { id: "afspraken",    label: "Notities",        icon: StickyNote },
+      { id: "aanvragen", label: "Alle aanvragen" },
+      { id: "taxatieaanvragen", label: "Taxatieaanvragen" },
+      { id: "email", label: "E-mail" },
     ],
   },
   {
-    title: "Auto",
+    title: "Inkoop",
+    icon: TrendingDown,
+    items: [
+      { id: "inkoop", label: "Inkoop en taxatie" },
+      { id: "inruil", label: "Inruil" },
+      { id: "cosignatie", label: "Consignatie" },
+      { id: "verkopers", label: "Verkopersradar" },
+    ],
+  },
+  {
+    title: "Voorraad",
     icon: Car,
     items: [
-      { id: "voorraad",   label: "Auto Voorraad",    icon: Car },
-      { id: "calculator", label: "Winst per auto",   icon: Calculator },
-      { id: "aanvragen",           label: "Aanvragen",          icon: Inbox },
-      { id: "taxatieaanvragen",   label: "Taxatieaanvragen",  icon: BadgeEuro },
-      { id: "email",              label: "E-mail",              icon: Mail },
-      { id: "inkoop",     label: "Inkoop & Taxatie", icon: TrendingDown },
-      { id: "inruil",     label: "Inruil",           icon: ArrowLeftRight },
-      { id: "cosignatie", label: "Cosignatie",       icon: Handshake },
-      { id: "verkopers",  label: "Verkopersradar",   icon: Radar },
-      { id: "molibox",    label: "Molibox",          icon: LayoutGrid },
+      { id: "voorraad", label: "Alle auto's" },
+      { id: "calculator", label: "Winst per auto" },
+      { id: "molibox", label: "Molibox" },
     ],
   },
+  { title: "Inkoopfacturen", icon: Wallet, items: [{ id: "inkoopfacturen", label: "Inkoopfacturen" }] },
   {
-    title: "Socials",
+    title: "Marketing",
     icon: Share2,
     items: [
-      { id: "social", label: "Social Media", icon: Share2 },
-      { id: "dealerfotos", label: "Dealerfoto's", icon: Aperture },
+      { id: "social", label: "Social media" },
+      { id: "dealerfotos", label: "Dealerfoto's" },
     ],
   },
+  { title: "Notities", icon: StickyNote, items: [{ id: "afspraken", label: "Notities" }] },
+  { title: "Statistieken", icon: BarChart2, items: [{ id: "statistieken", label: "Statistieken" }] },
   {
-    title: "Boekhouding",
+    title: "Administratie",
     icon: FileText,
     items: [
-      { id: "boekhouding", label: "Boekhouding", icon: Banknote },
-      { id: "facturen", label: "Verkoopfacturen", icon: FileText },
-      { id: "inkoopfacturen", label: "Inkoopfacturen", icon: Wallet },
-      { id: "contracten", label: "Consignatiecontract", icon: FileSignature },
-      { id: "inkoopverklaring", label: "Inkoopverklaring", icon: Receipt },
-      { id: "klanten",    label: "Klanten",          icon: Users },
+      { id: "boekhouding", label: "Boekhouding" },
+      { id: "facturen", label: "Verkoopfacturen" },
+      { id: "contracten", label: "Consignatiecontracten" },
+      { id: "inkoopverklaring", label: "Inkoopverklaringen" },
+      { id: "klanten", label: "Klanten" },
     ],
   },
 ];
 
-// Platte tab→label map, afgeleid van NAV_GROUPS. Voedt de titel in de mobiele balk.
-const HUIDIGE_LABEL: Record<Tab, string> = Object.fromEntries(
-  NAV_GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label])),
-) as Record<Tab, string>;
+const PAGINAS = NAV_GROUPS.flatMap((g) => g.items);
+
+// De vier schermen die Jimi onderweg het meest opent; de rest zit achter Menu.
+const ONDERBALK: { id: Tab; label: string; icon: React.ComponentType<IconProps> }[] = [
+  { id: "dashboard", label: "Overzicht", icon: LayoutDashboard },
+  { id: "aanvragen", label: "Aanvragen", icon: Inbox },
+  { id: "inkoop", label: "Taxatie", icon: TrendingDown },
+  { id: "voorraad", label: "Voorraad", icon: Car },
+];
 
 function PageHeader({
   title,
@@ -185,17 +188,11 @@ function PageHeader({
 }) {
   return (
     <div
-      className="px-4 md:px-8 py-4 md:py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between relative md:sticky md:top-0 z-10"
-      style={{
-        backgroundColor: "rgba(255,255,255,0.85)",
-        backdropFilter: "saturate(180%) blur(10px)",
-        WebkitBackdropFilter: "saturate(180%) blur(10px)",
-        borderBottom: "1px solid rgba(0,19,55,0.08)",
-      }}
+      className="px-4 md:px-8 py-4 md:py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between "
     >
       <div className="min-w-0">
         <h2
-          className="text-lg md:text-xl font-bold"
+          className="text-xl md:text-2xl font-semibold tracking-tight"
           style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}
         >
           {title}
@@ -203,7 +200,7 @@ function PageHeader({
         {subtitle && (
           <p
             className="text-xs mt-0.5"
-            style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}
+            style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
           >
             {subtitle}
           </p>
@@ -231,7 +228,7 @@ function StatCard({
 }) {
   return (
     <div
-      className="group relative p-5 md:p-6 overflow-hidden transition-all duration-200 hover:-translate-y-0.5"
+      className="p-4 md:p-5"
       style={{
         backgroundColor: "#ffffff",
         border: "1px solid rgba(0,19,55,0.07)",
@@ -239,23 +236,10 @@ function StatCard({
         boxShadow: "0 1px 2px rgba(0,19,55,0.04), 0 8px 24px -16px rgba(0,19,55,0.18)",
       }}
     >
-      {/* zachte accentgloed rechtsboven */}
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          top: -30,
-          right: -30,
-          width: 90,
-          height: 90,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${accent}12 0%, transparent 70%)`,
-        }}
-      />
       <div className="relative flex items-start justify-between gap-2 mb-3">
         <p
           className="text-[11px] font-semibold uppercase tracking-wider"
-          style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}
+          style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
         >
           {label}
         </p>
@@ -269,7 +253,7 @@ function StatCard({
         )}
       </div>
       <p
-        className="relative text-2xl md:text-[28px] font-bold leading-none"
+        className="text-[22px] md:text-[28px] font-semibold leading-none tracking-tight"
         style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}
       >
         {value}
@@ -333,9 +317,8 @@ function verzamelAandachtspunten(beschikbaar: Auto[]): Aandachtspunt[] {
 
 
 // ── Zijbalk ─────────────────────────────────────────────────────
-// Eén navigatie voor het hele paneel: álle secties onder hun kopje.
-// Wordt hergebruikt door de vaste desktop-rail en de mobiele lade, zodat
-// er maar één bron van waarheid is en de twee nooit uit elkaar lopen.
+// Eén navigatie voor het hele paneel, hergebruikt door de vaste rail op de desktop en
+// de lade op de telefoon, zodat de twee nooit uit elkaar lopen.
 function Zijbalk({
   tab,
   onSelect,
@@ -353,103 +336,61 @@ function Zijbalk({
   lastRefresh: Date;
   onClose?: () => void;
 }) {
+  // null = volg de huidige pagina; anders de groep die je zelf open- of dichtklapte.
+  const [open, setOpen] = useState<string | null>(null);
+  const knop = "w-full flex items-center gap-3 px-3 text-sm text-left transition-colors hover:bg-white/10 hover:text-white";
+
   return (
-    <div
-      className="flex flex-col h-full"
-      style={{ background: "linear-gradient(180deg,#001a4a 0%,#001337 55%,#000e29 100%)" }}
-    >
-      {/* Kop — logo links, sluitknop (alleen mobiel) rechts */}
-      <div
-        className="px-5 pt-5 pb-4 flex items-start justify-between"
-        style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}
-      >
-        <div>
-          <p
-            className="text-[9px] tracking-[0.22em] uppercase mb-1.5"
-            style={{ color: "rgba(255,255,255,0.32)", fontFamily: "var(--font-inter)" }}
-          >
-            Beheer
-          </p>
-          <h1
-            className="text-xl font-bold text-white leading-none"
-            style={{ fontFamily: "var(--font-playfair)" }}
-          >
-            JG Mobility
-          </h1>
-        </div>
+    <div className="jg-menu flex flex-col h-full" style={{ backgroundColor: "#001337", borderRadius: 20 }}>
+      <div className="px-5 pt-5 pb-4 flex items-start justify-between">
+        <button type="button" onClick={() => onSelect("dashboard")} aria-label="JG Mobility, naar overzicht">
+          <Image src="/logo-wit.png" alt="JG Mobility" width={46} height={42} priority />
+        </button>
         {onClose && (
-          <button
-            onClick={onClose}
-            aria-label="Menu sluiten"
-            className="md:hidden flex items-center justify-center transition-colors"
-            style={{
-              width: 34,
-              height: 34,
-              color: "rgba(255,255,255,0.6)",
-              backgroundColor: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.09)",
-              borderRadius: "var(--radius-control)",
-            }}
-          >
-            <X size={16} />
+          <button type="button" onClick={onClose} aria-label="Menu sluiten" className="md:hidden flex items-center justify-center text-white" style={{ width: 44, height: 44, backgroundColor: "rgba(255,255,255,0.1)" }}>
+            <X size={18} />
           </button>
         )}
       </div>
 
-      {/* Navigatie — alle groepen zichtbaar */}
-      <nav className="flex-1 py-3 px-3 overflow-y-auto jg-scroll-dark">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="mb-3">
-            <p
-              className="px-2 pt-2 pb-1.5 text-[9px] font-semibold tracking-[0.18em] uppercase"
-              style={{ color: "rgba(255,255,255,0.3)", fontFamily: "var(--font-inter)" }}
-            >
-              {group.title}
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {group.items.map(({ id, label, icon: Icon }) => {
-                const actief = tab === id;
-                return (
-                  <button
-                    key={id}
-                    onClick={() => onSelect(id)}
-                    className="relative w-full flex items-center gap-3 pl-3 pr-2.5 py-2 text-[13px] text-left transition-colors duration-150"
-                    style={{
-                      fontFamily: "var(--font-inter)",
-                      color: actief ? "#ffffff" : "rgba(255,255,255,0.5)",
-                      backgroundColor: actief ? "rgba(255,255,255,0.1)" : "transparent",
-                      borderRadius: "var(--radius-control)",
-                      fontWeight: actief ? 600 : 500,
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!actief) e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.05)";
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!actief) e.currentTarget.style.backgroundColor = "transparent";
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        top: "50%",
-                        transform: "translateY(-50%)",
-                        width: 3,
-                        height: actief ? 18 : 0,
-                        borderRadius: 999,
-                        backgroundColor: "#ffffff",
-                        transition: "height 150ms ease",
-                      }}
-                    />
-                    <Icon size={15} style={{ opacity: actief ? 1 : 0.85, flexShrink: 0 }} />
-                    <span className="truncate">{label}</span>
-                  </button>
-                );
-              })}
+      <nav aria-label="Hoofdmenu" className="flex-1 px-3 overflow-y-auto jg-scroll-dark flex flex-col gap-1">
+        {NAV_GROUPS.map(({ title, icon: Icon, items }) => {
+          const hier = items.some((i) => i.id === tab);
+          const enkel = items.length === 1;
+          const uit = !enkel && (open === null ? hier : open === title);
+          return (
+            <div key={title}>
+              <button
+                type="button"
+                onClick={() => (enkel ? onSelect(items[0].id) : setOpen(uit ? "" : title))}
+                aria-expanded={enkel ? undefined : uit}
+                aria-current={enkel && hier ? "page" : undefined}
+                className={knop}
+                style={{ minHeight: 42, color: hier ? "#ffffff" : "rgba(255,255,255,0.75)", fontWeight: hier ? 600 : 500, backgroundColor: enkel && hier ? "rgba(255,255,255,0.14)" : undefined }}
+              >
+                <Icon size={18} style={{ flexShrink: 0 }} />
+                <span className="flex-1 truncate">{title}</span>
+                {!enkel && <ChevronRight size={15} style={{ opacity: 0.7, transform: uit ? "rotate(90deg)" : "none", transition: "transform 150ms" }} />}
+              </button>
+              {uit && (
+                <div className="ml-5 pl-2 mt-1 mb-2 flex flex-col gap-0.5" style={{ borderLeft: "1px solid rgba(255,255,255,0.18)" }}>
+                  {items.map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => onSelect(i.id)}
+                      aria-current={i.id === tab ? "page" : undefined}
+                      className={knop}
+                      style={{ minHeight: 38, fontSize: 13.5, color: i.id === tab ? "#ffffff" : "rgba(255,255,255,0.72)", fontWeight: i.id === tab ? 600 : 400, backgroundColor: i.id === tab ? "rgba(255,255,255,0.14)" : undefined }}
+                    >
+                      {i.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* Voettekst — verversstatus + uitloggen */}
@@ -458,7 +399,7 @@ function Zijbalk({
           onClick={refresh}
           disabled={refreshing}
           className="flex items-center gap-1.5 mb-2.5 text-[11px] transition-opacity hover:opacity-70"
-          style={{ color: "rgba(255,255,255,0.34)", fontFamily: "var(--font-inter)" }}
+          style={{ color: "rgba(255,255,255,0.68)", fontFamily: "var(--font-inter)" }}
         >
           <RefreshCw size={10} className={refreshing ? "animate-spin" : ""} />
           {refreshing
@@ -474,7 +415,7 @@ function Zijbalk({
             className="w-full flex items-center justify-center gap-2 py-2 text-xs font-medium transition-colors duration-150"
             style={{
               backgroundColor: "rgba(255,255,255,0.06)",
-              color: "rgba(255,255,255,0.55)",
+              color: "rgba(255,255,255,0.8)",
               fontFamily: "var(--font-inter)",
               borderRadius: "var(--radius-control)",
               border: "1px solid rgba(255,255,255,0.08)",
@@ -569,15 +510,16 @@ export default function DashboardHub() {
   const verkocht = autos.filter((a) => a.verkocht);
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: "#eef1f5" }}>
+    <div className="jg-app flex h-dvh overflow-hidden">
       {/* ── Zijbalk desktop: vast, altijd zichtbaar ── */}
       <aside
-        className="hidden md:block flex-shrink-0"
-        style={{ width: "244px", height: "100vh", borderRight: "1px solid rgba(255,255,255,0.06)" }}
+        className="hidden md:block flex-shrink-0 h-full py-3 pl-3"
+        style={{ width: 244 }}
       >
         <Zijbalk
+          key={tab}
           tab={tab}
-          onSelect={(id) => setTab(id)}
+          onSelect={(id) => gaNaarTab(id)}
           refresh={refresh}
           refreshing={refreshing}
           countdown={countdown}
@@ -595,13 +537,10 @@ export default function DashboardHub() {
             className="absolute inset-0"
             style={{ backgroundColor: "rgba(0,8,25,0.5)", backdropFilter: "blur(2px)" }}
           />
-          <aside className="relative w-[80%] max-w-[300px] h-full shadow-2xl">
+          <aside className="relative w-[84%] max-w-[310px] h-full p-2">
             <Zijbalk
               tab={tab}
-              onSelect={(id) => {
-                setTab(id);
-                setMenuOpen(false);
-              }}
+              onSelect={(id) => gaNaarTab(id)}
               refresh={refresh}
               refreshing={refreshing}
               countdown={countdown}
@@ -613,31 +552,18 @@ export default function DashboardHub() {
       )}
 
       {/* ── Hoofdinhoud ── */}
-      <main className="flex-1 overflow-y-auto jg-scroll">
-        {/* Mobiel: slanke balk met hamburger die de zijbalk-lade opent. */}
-        <div
-          className="md:hidden sticky top-0 z-30 flex items-center gap-3 px-4"
-          style={{ height: "54px", backgroundColor: "#001337", borderBottom: "1px solid rgba(255,255,255,0.08)" }}
+      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-40 flex items-center gap-3 px-4 md:px-8 pt-3 pb-2 flex-shrink-0">
+        <SnelZoeken autos={autos} paginas={PAGINAS} onPagina={(id) => gaNaarTab(id)} />
+        <Link
+          href="/admin/auto-toevoegen"
+          className="hidden md:inline-flex ml-auto items-center gap-2 px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          style={{ height: 44, backgroundColor: "#001337", borderRadius: 999 }}
         >
-          <button
-            onClick={() => setMenuOpen(true)}
-            aria-label="Menu openen"
-            className="flex items-center justify-center transition-opacity hover:opacity-80"
-            style={{
-              width: 36,
-              height: 36,
-              color: "#ffffff",
-              backgroundColor: "rgba(255,255,255,0.08)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: "var(--radius-control)",
-            }}
-          >
-            <Menu size={18} />
-          </button>
-          <span className="text-sm font-semibold text-white truncate" style={{ fontFamily: "var(--font-inter)" }}>
-            {HUIDIGE_LABEL[tab] ?? "JG Mobility"}
-          </span>
-        </div>
+          <Plus size={16} /> Nieuwe auto
+        </Link>
+      </div>
+      <main key={tab} className="flex-1 min-h-0 overflow-y-auto jg-scroll">
         {tab === "dashboard" && (
           <DashboardContent
             autos={autos}
@@ -713,6 +639,22 @@ export default function DashboardHub() {
           </div>
         )}
       </main>
+      <nav aria-label="Snelmenu" className="md:hidden flex-shrink-0 grid grid-cols-5 px-1 pt-1.5 bg-white" style={{ height: "var(--onderbalk)", paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))", borderTop: "1px solid rgba(0,19,55,0.09)" }}>
+        {[...ONDERBALK, { id: null, label: "Menu", icon: Menu }].map(({ id, label, icon: Icon }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => (id ? gaNaarTab(id) : setMenuOpen(true))}
+            aria-current={id === tab ? "page" : undefined}
+            className="flex flex-col items-center justify-center gap-0.5 text-[11.5px]"
+            style={{ color: id === tab ? "#001337" : "rgba(0,19,55,0.65)", fontWeight: id === tab ? 600 : 500, backgroundColor: id === tab ? "#e8eef9" : undefined }}
+          >
+            <Icon size={21} />
+            {label}
+          </button>
+        ))}
+      </nav>
+      </div>
     </div>
   );
 }
@@ -747,42 +689,18 @@ function DashboardContent({
 
   return (
     <div>
-      {/* Homepagina-hero: navy welkomstbalk met de dag en een korte stand van zaken.
-          z-20 tilt de hero (én de meldingen-dropdown die eronder hangt) boven de
-          kaarten die erna komen. Geen overflow-hidden op de hero zelf: dat knipte de
-          openklappende meldingen af — de gloed wordt daarom apart geclipt. */}
-      <div
-        className="relative z-20 px-4 md:px-8 py-7 md:py-9"
-        style={{ background: "linear-gradient(120deg,#001a4a 0%,#001337 60%,#000e29 100%)" }}
-      >
-        {/* zachte gloed rechtsboven — in een eigen geclipt laagje zodat hij binnen de
-            hero blijft zonder de rest af te knippen */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div
-            aria-hidden
-            style={{ position: "absolute", top: -60, right: -40, width: 240, height: 240, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%)" }}
-          />
+      {/* z-20 houdt de openklappende meldingen boven de kaarten eronder. */}
+      <div className="relative z-20 px-4 md:px-8 pt-4 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-2xl md:text-[28px] font-semibold tracking-tight" style={{ color: "#001337" }}>
+            {groet}, Jimi
+          </h2>
+          <p className="text-sm mt-1" style={{ color: "rgba(0,19,55,0.65)" }}>
+            {vandaag}. {beschikbaar.length} {beschikbaar.length === 1 ? "auto" : "auto's"} in de verkoop, bijgewerkt om{" "}
+            {lastRefresh.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}.
+          </p>
         </div>
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div className="min-w-0">
-            <p className="text-[10px] tracking-[0.22em] uppercase mb-2" style={{ color: "rgba(255,255,255,0.4)", fontFamily: "var(--font-inter)" }}>
-              {vandaag}
-            </p>
-            <h2 className="text-2xl md:text-3xl font-bold text-white leading-tight" style={{ fontFamily: "var(--font-playfair)" }}>
-              {groet}, Jimi
-            </h2>
-            <p className="text-sm mt-2" style={{ color: "rgba(255,255,255,0.6)", fontFamily: "var(--font-inter)" }}>
-              {beschikbaar.length} {beschikbaar.length === 1 ? "auto" : "auto's"} in de etalage
-              {" · "}€{totaalWaarde.toLocaleString("nl-NL")} aan voorraad
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden md:inline text-[11px] mr-1" style={{ color: "rgba(255,255,255,0.4)", fontFamily: "var(--font-inter)" }}>
-              Bijgewerkt {lastRefresh.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}
-            </span>
-            <MeldingenBel onGaNaar={onTab} />
-          </div>
-        </div>
+        <MeldingenBel onGaNaar={onTab} />
       </div>
 
       <div className="p-4 md:p-8 flex flex-col gap-5 md:gap-7">
@@ -818,11 +736,11 @@ function DashboardContent({
               <h3 className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                 Op voorraad
               </h3>
-              <span className="text-[11px] font-semibold px-2 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", borderRadius: 6 }}>{beschikbaar.length}</span>
+              <span className="text-[11px] font-semibold px-2 py-0.5" style={{ backgroundColor: "rgba(0,19,55,0.05)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", borderRadius: 6 }}>{beschikbaar.length}</span>
             </div>
             <Link
               href="/admin/auto-toevoegen"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-all hover:opacity-90"
+              className="md:hidden flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-all hover:opacity-90"
               style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)", borderRadius: "var(--radius-control, 10px)" }}
             >
               <Plus size={12} /> Nieuwe auto
@@ -845,7 +763,7 @@ type SorteerVeld = "auto" | "bouwjaar" | "km" | "prijs" | "standtijd";
  * foto's in plaats van het kapotte-plaatje icoontje van de browser. Waaróm hij niet laadt
  * staat in de melding bovenaan de pagina; hier hoort alleen dat het er netjes uitziet.
  */
-function Duimnagel({ src }: { src?: string }) {
+function Duimnagel({ src, sizes = "48px" }: { src?: string; sizes?: string }) {
   const [mislukt, setMislukt] = useState(false);
   if (!src || mislukt) {
     return (
@@ -855,7 +773,7 @@ function Duimnagel({ src }: { src?: string }) {
     );
   }
   return (
-    <Image src={src} alt="" fill sizes="48px" className="object-cover" onError={() => setMislukt(true)} />
+    <Image src={src} alt="" fill sizes={sizes} className="object-cover" onError={() => setMislukt(true)} />
   );
 }
 
@@ -934,6 +852,11 @@ function VoorraadTabel({
   // Gereserveerde auto's staan er fysiek nog, dus die vallen onder voorraad.
   const autos = alleAutos.filter((a) => (toon === "verkocht" ? a.verkocht : !a.verkocht));
   const [zoek, setZoek] = useState("");
+  const [merk, setMerk] = useState("");
+  const [brandstof, setBrandstof] = useState("");
+  const [maxPrijs, setMaxPrijs] = useState("");
+  const [status, setStatus] = useState("");
+  const [kaarten, setKaarten] = useState(false);
   const [sorteer, setSorteer] = useState<SorteerVeld>("standtijd");
   // Oplopende standtijd = kortst op voorraad bovenaan, oftewel de nieuwste auto's eerst.
   const [oplopend, setOplopend] = useState(true);
@@ -1011,12 +934,22 @@ function VoorraadTabel({
     }
   };
 
-  const term = zoek.trim().toLowerCase();
-  const gefilterd = autos
-    .filter((a) =>
-      !term ||
-      `${a.merk} ${a.model} ${a.bouwjaar} ${a.brandstof} ${a.kenteken ?? ""} ${a.vin ?? ""}`.toLowerCase().includes(term)
-    );
+  // Streepjes tellen niet mee: een kenteken wordt met en zonder getypt.
+  const term = zoek.trim().toLowerCase().replace(/-/g, "");
+  const gefilterd = autos.filter(
+    (a) =>
+      (!merk || a.merk === merk) &&
+      (!brandstof || a.brandstof === brandstof) &&
+      (!maxPrijs || a.prijs <= Number(maxPrijs)) &&
+      (!status || statusVan(a) === status) &&
+      `${a.merk} ${a.model} ${a.bouwjaar} ${a.brandstof} ${a.kenteken ?? ""} ${a.vin ?? ""}`.toLowerCase().replace(/-/g, "").includes(term)
+  );
+  const filterAan = !!(term || merk || brandstof || maxPrijs || status);
+  const keuzes = (veld: "merk" | "brandstof", leeg: string) => [
+    { value: "", label: leeg },
+    ...[...new Set(autos.map((a) => a[veld]))].filter(Boolean).sort().map((v) => ({ value: v, label: v })),
+  ];
+  const wisFilters = () => { setZoek(""); setMerk(""); setBrandstof(""); setMaxPrijs(""); setStatus(""); };
 
   const gesorteerd = [...gefilterd].sort((a, b) => {
     const richting = oplopend ? 1 : -1;
@@ -1046,14 +979,14 @@ function VoorraadTabel({
   };
 
   return (
-    <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)", boxShadow: "0 1px 2px rgba(0,19,55,0.04), 0 8px 24px -16px rgba(0,19,55,0.18)", overflow: "hidden" }}>
+    <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)", boxShadow: "0 1px 2px rgba(0,19,55,0.04), 0 8px 24px -16px rgba(0,19,55,0.18)", overflow: compact ? "hidden" : undefined }}>
       {/* Zoeken + filteren — op het dashboard overbodig, daar is het een overzicht */}
       <div
         className={`px-4 py-3 flex-col md:flex-row md:items-center gap-3 ${compact ? "hidden" : "flex"}`}
         style={{ borderBottom: "1px solid rgba(0,19,55,0.07)" }}
       >
         <div className="flex items-center gap-2 flex-1 min-w-0">
-          <Search size={13} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />
+          <Search size={13} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
           <input
             value={zoek}
             onChange={(e) => setZoek(e.target.value)}
@@ -1062,17 +995,42 @@ function VoorraadTabel({
             style={{ color: "#001337", fontFamily: "var(--font-inter)" }}
           />
         </div>
-        <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           {gefilterd.length} van {autos.length}
         </span>
       </div>
+      {!compact && (
+        <div className="grid grid-cols-2 md:flex md:flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="md:w-[170px]"><Dropdown value={merk} onChange={setMerk} options={keuzes("merk", "Elk merk")} className="px-3 py-2" /></div>
+          <div className="md:w-[170px]"><Dropdown value={brandstof} onChange={setBrandstof} options={keuzes("brandstof", "Elke brandstof")} className="px-3 py-2" /></div>
+          <div className="md:w-[150px]">
+            <Dropdown
+              value={maxPrijs}
+              onChange={setMaxPrijs}
+              options={[{ value: "", label: "Elke prijs" }, ...[5000, 10000, 15000, 20000, 30000].map((p) => ({ value: String(p), label: `Tot €${p.toLocaleString("nl-NL")}` }))]}
+              className="px-3 py-2"
+            />
+          </div>
+          {toon === "voorraad" && (
+            <div className="md:w-[160px]">
+              <Dropdown value={status} onChange={setStatus} options={[{ value: "", label: "Elke status" }, { value: "beschikbaar", label: "Beschikbaar" }, { value: "gereserveerd", label: "Gereserveerd" }]} className="px-3 py-2" />
+            </div>
+          )}
+          {filterAan && (
+            <button type="button" onClick={wisFilters} className="px-3 py-2 text-sm font-semibold" style={{ color: "#1d4ed8" }}>Wis filters</button>
+          )}
+          <button type="button" onClick={() => setKaarten((k) => !k)} className="px-4 py-2 text-sm font-semibold md:ml-auto" style={{ backgroundColor: "#e8eef9", color: "#001337" }}>
+            {kaarten ? "Toon lijst" : "Toon kaarten"}
+          </button>
+        </div>
+      )}
 
       {/* Kolomkoppen — alleen op desktop, mobiel wordt het een lijst.
           De datakolommen (jaar t/m status) zijn gecentreerd en zitten in het midden:
           na de auto-naam duwt een flex-spacer het datablok naar het midden, de acties
           blijven rechts. */}
       <div
-        className="hidden md:flex items-center gap-3 px-4 py-2"
+        className={`hidden ${kaarten ? "" : "md:flex"} items-center gap-3 px-4 py-2`}
         style={{ borderBottom: "1px solid rgba(0,19,55,0.07)", backgroundColor: "#fafbfc" }}
       >
         <div style={{ width: 48, ...VAST }} />
@@ -1083,7 +1041,7 @@ function VoorraadTabel({
         <div style={{ width: 84, ...VAST }} className="flex justify-center"><SorteerKop veld="standtijd" label="Standtijd" actief={sorteer === "standtijd"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
         <div style={{ width: 100, ...VAST }} className="flex justify-center"><SorteerKop veld="prijs" label="Prijs" actief={sorteer === "prijs"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
         <div style={{ width: STATUS_BREEDTE, ...VAST }} className="flex justify-center">
-          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Status</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Status</p>
         </div>
         <div className="flex-1" />
         {!alleenLezen && <div style={{ width: ACTIE_BREEDTE, ...VAST }} />}
@@ -1096,11 +1054,32 @@ function VoorraadTabel({
           <p className="text-sm font-bold mt-3" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
             {autos.length === 0 ? "Nog geen auto's" : "Geen auto's gevonden"}
           </p>
-          {term && (
-            <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
-              Probeer een andere zoekterm
+          {filterAan && (
+            <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
+              Pas de filters aan of wis ze
             </p>
           )}
+        </div>
+      ) : kaarten ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 p-3">
+          {lijst.map((a) => (
+            <Link key={a.id} href={`/admin/auto-bewerken/${a.id}`} className="p-2 transition-colors hover:bg-[#edf2fb]" style={{ border: "1px solid rgba(0,19,55,0.08)", borderRadius: "var(--radius-card)", color: "#001337" }}>
+              <div className="relative overflow-hidden" style={{ aspectRatio: "16 / 10", borderRadius: 12, backgroundColor: "#001337" }}>
+                <Duimnagel src={a.fotos?.[0]} sizes="(max-width: 640px) 100vw, 320px" />
+                <span className="absolute left-2 top-2 px-2.5 py-1 text-xs font-semibold" style={{ borderRadius: 999, backgroundColor: STATUS_STIJL[statusVan(a)].bg, color: STATUS_STIJL[statusVan(a)].color }}>
+                  {a.verborgen ? "Verborgen" : STATUS_STIJL[statusVan(a)].label}
+                </span>
+              </div>
+              <div className="px-1.5 pt-2.5 pb-1">
+                <p className="text-[15px] font-semibold truncate">{a.merk} {a.model}</p>
+                <p className="text-[13px] truncate" style={{ color: "rgba(0,19,55,0.62)" }}>{a.bouwjaar}, {a.km.toLocaleString("nl-NL")} km, {a.brandstof}</p>
+                <p className="flex items-baseline justify-between mt-2">
+                  <span className="text-[17px] font-semibold">{prijsTekst(a.prijs, a.prijsExclBtw)}</span>
+                  <span className="text-[13px]" style={{ color: "rgba(0,19,55,0.62)" }}>{standtijdDagen(a) ?? "?"} dagen</span>
+                </p>
+              </div>
+            </Link>
+          ))}
         </div>
       ) : (
         lijst.map((auto) => {
@@ -1110,7 +1089,7 @@ function VoorraadTabel({
           return (
             <div
               key={auto.id}
-              className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 px-4 py-2.5 transition-all hover:bg-slate-50"
+              className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 px-4 py-2.5 transition-all hover:bg-slate-50 last:rounded-b-[18px]"
               style={{ borderBottom: "1px solid rgba(0,19,55,0.05)" }}
             >
               {/* Foto + naam. Op desktop lost md:contents de wrapper op zodat foto en
@@ -1136,13 +1115,13 @@ function VoorraadTabel({
                     {auto.verborgen && (
                       <span
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex-shrink-0"
-                        style={{ backgroundColor: "rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}
+                        style={{ backgroundColor: "rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                       >
                         <EyeOff size={9} /> Verborgen
                       </span>
                     )}
                   </p>
-                  <p className="md:hidden text-[11px]" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                  <p className="md:hidden text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {auto.bouwjaar} · {auto.km.toLocaleString("nl-NL")} km · {auto.brandstof}
                   </p>
                   {/* Kenteken + VIN: intern kenmerk, staat hier zodat je hem kunt overnemen
@@ -1150,7 +1129,7 @@ function VoorraadTabel({
                   {(auto.kenteken || auto.vin) && (
                     <p
                       className="text-[10px] truncate select-text"
-                      style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)", letterSpacing: "0.03em" }}
+                      style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", letterSpacing: "0.03em" }}
                       title={[auto.kenteken, auto.vin].filter(Boolean).join(" · ")}
                     >
                       {[auto.kenteken, auto.vin].filter(Boolean).join(" · ")}
@@ -1163,10 +1142,10 @@ function VoorraadTabel({
               <div className="hidden md:block flex-1" />
 
               {/* Kolommen — desktop, gecentreerd en op dezelfde breedtes als de kop */}
-              <p className="hidden md:block text-xs text-center" style={{ width: 64, ...VAST, color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+              <p className="hidden md:block text-xs text-center" style={{ width: 64, ...VAST, color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 {auto.bouwjaar}
               </p>
-              <p className="hidden md:block text-xs text-center" style={{ width: 90, ...VAST, color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+              <p className="hidden md:block text-xs text-center" style={{ width: 90, ...VAST, color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 {auto.km.toLocaleString("nl-NL")}
               </p>
               <p
@@ -1299,7 +1278,7 @@ function VoorraadTabel({
       )}
 
       {compact && (
-        <p className="px-4 py-2.5 text-[11px] text-center" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <p className="px-4 py-2.5 text-[11px] text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           {gesorteerd.length > lijst.length
             ? `Nog ${gesorteerd.length - lijst.length} auto's — aanpassen doe je in de Auto Voorraad tab`
             : "Aanpassen doe je in de Auto Voorraad tab"}
@@ -1398,7 +1377,7 @@ type Stats = {
 function MaandRegel({ label, waarde, delta }: { label: string; waarde: string; delta: number | null }) {
   return (
     <div className="flex items-baseline justify-between py-2.5" style={{ borderBottom: "1px solid rgba(0,19,55,0.05)" }}>
-      <p className="text-xs" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>{label}</p>
+      <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{label}</p>
       <div className="flex items-baseline gap-2">
         <p className="text-base font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>{waarde}</p>
         {delta != null && (
@@ -1478,7 +1457,7 @@ function MaandWidget() {
         />
       </div>
       {!stats && (
-        <p className="px-5 pb-4 text-[11px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+        <p className="px-5 pb-4 text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Cijfers laden...
         </p>
       )}
@@ -1544,13 +1523,13 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
         aria-label={`Meldingen${aantal > 0 ? ` (${aantal})` : ""}`}
         className="relative flex items-center justify-center transition-all hover:opacity-80"
         style={{
-          width: 38,
-          height: 38,
-          backgroundColor: "rgba(255,255,255,0.08)",
-          border: "1px solid rgba(255,255,255,0.12)",
+          width: 44,
+          height: 44,
+          borderRadius: 999,
+          backgroundColor: "#ffffff",
         }}
       >
-        <Bell size={16} style={{ color: "rgba(255,255,255,0.75)" }} />
+        <Bell size={18} style={{ color: "#001337" }} />
         {aantal > 0 && (
           <span
             className="absolute flex items-center justify-center text-[10px] font-bold"
@@ -1564,7 +1543,7 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
               backgroundColor: urgent > 0 ? "#dc2626" : "#b45309",
               color: "#ffffff",
               fontFamily: "var(--font-inter)",
-              border: "2px solid #001337",
+              border: "2px solid #ffffff",
             }}
           >
             {aantal > 99 ? "99+" : aantal}
@@ -1641,7 +1620,7 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
                   className="inline-block rounded-full animate-spin"
                   style={{ width: 15, height: 15, border: "2px solid rgba(0,19,55,0.12)", borderTopColor: "#001337" }}
                 />
-                <span className="text-[11px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <span className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Laden…
                 </span>
               </div>
@@ -1651,7 +1630,7 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
                 <p className="text-sm font-bold mt-3" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                   Niets te doen
                 </p>
-                <p className="text-[11px] mt-1 text-center max-w-[260px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                <p className="text-[11px] mt-1 text-center max-w-[260px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                   Geen afspraken vandaag of morgen, geen openstaande facturen of nieuwe aanvragen.
                 </p>
               </div>
@@ -1694,7 +1673,7 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
                       <p
                         className="text-[12.5px] md:text-[11px] mt-1 md:mt-0.5"
                         style={{
-                          color: "rgba(0,19,55,0.55)",
+                          color: "rgba(0,19,55,0.62)",
                           fontFamily: "var(--font-inter)",
                           lineHeight: 1.5,
                         }}
@@ -1705,7 +1684,7 @@ function MeldingenBel({ onGaNaar }: { onGaNaar: (tab: Tab) => void }) {
                     <ChevronRight
                       size={15}
                       className="transition-transform group-hover:translate-x-0.5"
-                      style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0, marginTop: 8 }}
+                      style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0, marginTop: 8 }}
                     />
                   </button>
                 );
@@ -1755,7 +1734,7 @@ function ClaudeVerbruikWidget() {
     <Paneel titel="Claude Code verbruik" icon={Cpu}>
       <div className="p-5">
         {laden && (
-          <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Verbruik laden...
           </p>
         )}
@@ -1767,7 +1746,7 @@ function ClaudeVerbruikWidget() {
               <p className="text-[11px] font-semibold" style={{ color: "#b45309", fontFamily: "var(--font-inter)" }}>
                 Nog niet gekoppeld
               </p>
-              <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+              <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                 Zet <code>ANTHROPIC_ADMIN_KEY</code> in de omgevingsvariabelen. Die maak je aan in de
                 Anthropic Console onder Settings → Admin keys.
               </p>
@@ -1786,7 +1765,7 @@ function ClaudeVerbruikWidget() {
             {/* Kerncijfer */}
             <div className="flex items-end justify-between mb-1">
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Verbruikt deze maand
                 </p>
                 <p className="text-3xl font-bold leading-none" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
@@ -1795,7 +1774,7 @@ function ClaudeVerbruikWidget() {
               </div>
               {data.prognoseUSD != null && data.prognoseUSD > 0 && (
                 <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     Verwacht hele maand
                   </p>
                   <p className="text-base font-bold" style={{ color: "rgba(0,19,55,0.6)", fontFamily: "var(--font-playfair)" }}>
@@ -1808,7 +1787,7 @@ function ClaudeVerbruikWidget() {
             {/* Verloop per dag — sequentiële blauwe balken */}
             {perDag.length > 0 && (
               <div className="mt-5">
-                <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Per dag
                 </p>
                 <div className="flex items-end gap-[3px]" style={{ height: 56 }}>
@@ -1828,10 +1807,10 @@ function ClaudeVerbruikWidget() {
                   ))}
                 </div>
                 <div className="flex justify-between mt-1.5">
-                  <span className="text-[9px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                  <span className="text-[9px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {data.periode?.van}
                   </span>
-                  <span className="text-[9px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                  <span className="text-[9px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {data.periode?.tot}
                   </span>
                 </div>
@@ -1850,7 +1829,7 @@ function ClaudeVerbruikWidget() {
                     <p className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                       {kort(t.waarde)}
                     </p>
-                    <p className="text-[9px] uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[9px] uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {t.label}
                     </p>
                   </div>
@@ -1861,12 +1840,12 @@ function ClaudeVerbruikWidget() {
             {/* Per model */}
             {data.perModel && data.perModel.length > 0 && (
               <div className="mt-5">
-                <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Per model
                 </p>
                 {data.perModel.slice(0, 5).map((m) => (
                   <div key={m.model} className="flex items-baseline justify-between gap-3 py-1" style={{ borderBottom: "1px solid rgba(0,19,55,0.05)" }}>
-                    <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {m.model}
                     </p>
                     <p className="text-[11px] font-semibold flex-shrink-0" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
@@ -1877,7 +1856,7 @@ function ClaudeVerbruikWidget() {
               </div>
             )}
 
-            <p className="text-[10px] mt-4" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+            <p className="text-[10px] mt-4" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
               Bedragen in USD, zoals Anthropic factureert. Je resterende tegoed is niet via de API
               op te vragen — dat staat alleen in de Console onder Billing.
             </p>
@@ -1915,7 +1894,7 @@ function AandachtWidget({ beschikbaar }: { beschikbaar: Auto[] }) {
           <p className="text-sm font-bold mt-3" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
             Alles op orde
           </p>
-          <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Geen auto&apos;s die actie nodig hebben
           </p>
         </div>
@@ -1968,12 +1947,12 @@ function VoorraadContent({ autos, refresh }: { autos: Auto[]; refresh: () => voi
   return (
     <div>
       <PageHeader
-        title="Auto Voorraad"
+        title="Voorraad"
         subtitle={subtitel}
         action={
           <Link
             href="/admin/auto-toevoegen"
-            className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold transition-all duration-150 hover:-translate-y-0.5"
+            className="md:hidden flex items-center gap-2 px-5 py-2.5 text-sm font-semibold transition-all duration-150 hover:-translate-y-0.5"
             style={{
               backgroundColor: "#001337",
               color: "#ffffff",
@@ -3033,7 +3012,7 @@ function FacturenContent() {
   };
 
   const labelStijl: React.CSSProperties = {
-    color: "rgba(0,19,55,0.4)",
+    color: "rgba(0,19,55,0.62)",
     fontFamily: "var(--font-inter)",
   };
 
@@ -3271,17 +3250,17 @@ function FacturenContent() {
                   )}
                 </div>
                 <div className="px-5 pt-3">
-                  <p className="text-xs" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)", lineHeight: 1.5 }}>
+                  <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.5 }}>
                     Klik op de auto die je hebt verkocht — merk, model, bouwjaar, kenteken, km, kleur, prijs én het chassisnummer worden automatisch ingevuld. Staat het VIN niet bij de auto, dan blijft dat ene veld rood: vul het dan bij de auto in, dan heb je het voortaan meteen.
                   </p>
                 </div>
                 <div className="p-3 md:p-4 flex flex-col gap-2" style={{ maxHeight: "280px", overflowY: "auto" }}>
                   {autos.length === 0 ? (
-                    <p className="px-2 py-3 text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <p className="px-2 py-3 text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       Geen auto&apos;s in de voorraad gevonden — vul de gegevens hieronder handmatig in.
                     </p>
                   ) : zichtbaar.length === 0 ? (
-                    <p className="px-2 py-3 text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <p className="px-2 py-3 text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       Geen auto gevonden voor &ldquo;{autoZoek}&rdquo;.
                     </p>
                   ) : (
@@ -3320,7 +3299,7 @@ function FacturenContent() {
                             <p className="text-sm font-semibold truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                               {a.merk} {a.model}
                             </p>
-                            <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                            <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                               {[a.bouwjaar || null, a.kenteken || null, a.prijs ? `€ ${a.prijs.toLocaleString("nl-NL")}` : null].filter(Boolean).join(" · ")}
                             </p>
                           </div>
@@ -3348,11 +3327,11 @@ function FacturenContent() {
           })()}
 
           {secties.map(({ titel, velden }) => (
-            <div key={titel} className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+            <div key={titel} className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
               <div className="px-5 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
                 <p className="text-[10px] font-bold uppercase tracking-wider" style={labelStijl}>{titel}</p>
                 {titel === "Klantgegevens" && adresStatus === "bezig" && (
-                  <span className="text-[10px] flex items-center gap-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                  <span className="text-[10px] flex items-center gap-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     <span className="inline-block w-2.5 h-2.5 rounded-full border border-current border-t-transparent animate-spin" />
                     Adres opzoeken...
                   </span>
@@ -3368,7 +3347,7 @@ function FacturenContent() {
                   </span>
                 )}
                 {titel === "Voertuig" && rdwLaden && (
-                  <span className="text-[10px] flex items-center gap-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                  <span className="text-[10px] flex items-center gap-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     <span className="inline-block w-2.5 h-2.5 rounded-full border border-current border-t-transparent animate-spin" />
                     RDW ophalen...
                   </span>
@@ -3424,7 +3403,7 @@ function FacturenContent() {
           ))}
 
           {/* Financieel */}
-          <div className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={labelStijl}>Financieel</p>
             </div>
@@ -3471,7 +3450,7 @@ function FacturenContent() {
           </div>
 
           {/* Extra regels */}
-          <div className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="mb-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={labelStijl}>Extra regels (optioneel — bv. banden, garantie)</p>
             </div>
@@ -3506,7 +3485,7 @@ function FacturenContent() {
           </div>
 
           {/* Notitie */}
-          <div className="mb-7" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="mb-7" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={labelStijl}>Notitie (optioneel)</p>
             </div>
@@ -3603,9 +3582,9 @@ function FacturenContent() {
         />
         <div className="p-4 md:p-8">
           {betaald.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+            <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
               <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Nog geen betaalde facturen</p>
-              <p className="text-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Zet een factuur op &quot;Betaald&quot; om hem hier te zien.</p>
+              <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Zet een factuur op &quot;Betaald&quot; om hem hier te zien.</p>
             </div>
           ) : (
             <>
@@ -3634,8 +3613,8 @@ function FacturenContent() {
                   { label: "BTW totaal", value: `€ ${totalen.btw.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}` },
                   { label: "Totaal incl. BTW", value: `€ ${totalen.totaal.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}` },
                 ].map(({ label, value }) => (
-                  <div key={label} className="px-4 py-3" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>{label}</p>
+                  <div key={label} className="px-4 py-3" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider mb-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{label}</p>
                     <p className="text-base font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>{value}</p>
                   </div>
                 ))}
@@ -3661,8 +3640,8 @@ function FacturenContent() {
 
               {/* Tabel */}
               {jaarLijst.length === 0 ? (
-                <div className="flex items-center justify-center py-16" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
-                  <p className="text-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Geen betaalde facturen in {actuelJaar}.</p>
+                <div className="flex items-center justify-center py-16" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
+                  <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen betaalde facturen in {actuelJaar}.</p>
                 </div>
               ) : (
                 <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", overflowX: "auto" }}>
@@ -3840,13 +3819,13 @@ function FacturenContent() {
         ) : facturen.length === 0 ? (
           <div
             className="flex flex-col items-center justify-center py-28"
-            style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}
+            style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}
           >
             <FileText size={40} style={{ color: "rgba(0,19,55,0.1)" }} />
             <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
               Nog geen facturen
             </p>
-            <p className="text-sm mb-5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-sm mb-5 text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               Maak de eerste factuur aan via de knop rechtsboven.
             </p>
             <button
@@ -3858,10 +3837,10 @@ function FacturenContent() {
             </button>
           </div>
         ) : gefilterdeFacturen.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="flex flex-col items-center justify-center py-20" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <FileText size={32} style={{ color: "rgba(0,19,55,0.1)" }} />
             <p className="text-sm font-semibold mt-4" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>Geen facturen in deze periode</p>
-            <p className="text-xs mt-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Kies een andere periode of maak een nieuwe factuur aan.</p>
+            <p className="text-xs mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Kies een andere periode of maak een nieuwe factuur aan.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -3894,7 +3873,7 @@ function FacturenContent() {
                           {s.label}
                         </span>
                       </div>
-                      <p className="text-xs" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                      <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         {[f.auto_merk, f.auto_model, f.auto_bouwjaar].filter(Boolean).join(" ")}
                         {f.auto_kenteken ? ` · ${f.auto_kenteken.toUpperCase()}` : ""}
                       </p>
@@ -3903,11 +3882,11 @@ function FacturenContent() {
                       <p className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
                         €{berekenTotalen(f).eindtotaal.toLocaleString("nl-NL")}
                       </p>
-                      <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                      <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         {f.datum} · {f.btw_type === "marge" ? "Marge" : "21% BTW"}
                       </p>
                     </div>
-                    <span className="text-xs ml-2 flex-shrink-0" style={{ color: "rgba(0,19,55,0.3)" }}>
+                    <span className="text-xs ml-2 flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)" }}>
                       {isOpen ? "▲" : "▼"}
                     </span>
                   </button>
@@ -3916,7 +3895,7 @@ function FacturenContent() {
                     <div className="px-5 pb-5" style={{ borderTop: "1px solid rgba(0,19,55,0.06)" }}>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
                         <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                             Details
                           </p>
                           <table className="w-full text-xs" style={{ fontFamily: "var(--font-inter)" }}>
@@ -3933,7 +3912,7 @@ function FacturenContent() {
                                 .filter(([, v]) => v)
                                 .map(([label, val]) => (
                                   <tr key={label}>
-                                    <td className="py-1 pr-3" style={{ color: "rgba(0,19,55,0.45)", width: "90px" }}>{label}</td>
+                                    <td className="py-1 pr-3" style={{ color: "rgba(0,19,55,0.62)", width: "90px" }}>{label}</td>
                                     <td className="py-1 font-semibold" style={{ color: "#001337" }}>{val}</td>
                                   </tr>
                                 ))}
@@ -3941,7 +3920,7 @@ function FacturenContent() {
                           </table>
                         </div>
                         <div>
-                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                          <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                             Status
                           </p>
                           <div className="flex flex-wrap gap-2 mb-4">
@@ -4064,7 +4043,7 @@ function FacturenContent() {
                                     <button
                                       onClick={() => draaiVerzendingTerug(f, veld)}
                                       className="underline transition-all hover:opacity-70"
-                                      style={{ color: "rgba(0,19,55,0.4)" }}
+                                      style={{ color: "rgba(0,19,55,0.62)" }}
                                     >
                                       Verzending terugdraaien
                                     </button>
@@ -4387,7 +4366,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
           <h3 className="text-xl font-bold mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
             Bereken je marge
           </h3>
-          <p className="text-sm text-center max-w-xs mb-6" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
+          <p className="text-sm text-center max-w-xs mb-6" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
             Maak een dossier aan per auto om inkoop, kosten en verkoopprijs bij te houden. Je ziet meteen wat je netto overhoudt na BTW.
           </p>
           <button
@@ -4434,19 +4413,19 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
         <div className="flex items-center gap-5 overflow-x-auto">
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <span className="text-xs font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{gefilterdeDossiers.length}</span>
-            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>dossier{gefilterdeDossiers.length !== 1 ? "s" : ""}</span>
+            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>dossier{gefilterdeDossiers.length !== 1 ? "s" : ""}</span>
           </div>
           <div className="w-px h-3 flex-shrink-0" style={{ backgroundColor: "rgba(0,19,55,0.1)" }} />
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <span className="text-xs font-bold" style={{ color: dossiersMetVerkoop.length > 0 && totaalNettoWinst >= 0 ? "#15803d" : dossiersMetVerkoop.length > 0 ? "#b91c1c" : "#001337", fontFamily: "var(--font-inter)" }}>
               {dossiersMetVerkoop.length > 0 ? ((totaalNettoWinst >= 0 ? "+" : "−") + " €" + fmtS(Math.abs(totaalNettoWinst))) : "—"}
             </span>
-            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>netto winst</span>
+            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>netto winst</span>
           </div>
           <div className="w-px h-3 flex-shrink-0" style={{ backgroundColor: "rgba(0,19,55,0.1)" }} />
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <span className="text-xs font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{dossiersMetVerkoop.length}</span>
-            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>verkopen</span>
+            <span className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>verkopen</span>
           </div>
         </div>
         {/* Periode knoppen */}
@@ -4478,7 +4457,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
           {/* Zoeken + lopend/archief — bij tientallen dossiers is scrollen geen doen */}
           <div className="px-3 py-2.5 flex flex-col gap-2" style={{ borderBottom: "1px solid rgba(0,19,55,0.07)", backgroundColor: "#fff" }}>
             <div className="flex items-center gap-2">
-              <Search size={12} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />
+              <Search size={12} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
               <input
                 value={dossierZoek}
                 onChange={(e) => setDossierZoek(e.target.value)}
@@ -4545,10 +4524,10 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
           {/* Dossier lijst */}
           <div className="flex-1 overflow-y-auto">
             {laden ? (
-              <p className="p-4 text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Laden...</p>
+              <p className="p-4 text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Laden...</p>
             ) : gefilterdeDossiers.length === 0 ? (
               <div className="p-4 text-center">
-                <p className="text-xs" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Geen dossiers in deze periode
                 </p>
               </div>
@@ -4584,7 +4563,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                         <p className="text-[13px] font-bold truncate leading-tight" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                           {d.auto_naam || "Naamloos"}
                         </p>
-                        <p className="text-[10px] mt-0.5 truncate" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                        <p className="text-[10px] mt-0.5 truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                           {d.inkoop > 0 ? ("Inkoop €" + d.inkoop.toLocaleString("nl-NL")) : "Inkoop —"}
                         </p>
                       </div>
@@ -4600,13 +4579,13 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                           </span>
                         </div>
                       ) : (
-                        <span className="flex-shrink-0 text-[10px]" style={{ color: "rgba(0,19,55,0.28)", fontFamily: "var(--font-inter)" }}>Geen verkoop</span>
+                        <span className="flex-shrink-0 text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen verkoop</span>
                       )}
                     </div>
                     <button
                       onClick={(e) => { e.stopPropagation(); verwijderDossier(d.id); }}
                       className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5"
-                      style={{ color: "rgba(0,19,55,0.3)" }}
+                      style={{ color: "rgba(0,19,55,0.62)" }}
                     >
                       <Trash2 size={11} />
                     </button>
@@ -4627,7 +4606,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
               <p className="text-base font-bold mt-4 mb-2" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                 Selecteer een dossier
               </p>
-              <p className="text-sm text-center" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+              <p className="text-sm text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                 Kies een auto in de lijst links
               </p>
             </div>
@@ -4636,7 +4615,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
               {/* Mobiel: terug knop */}
               <button
                 className="flex items-center gap-1.5 text-xs mb-4 md:hidden transition-all hover:opacity-70"
-                style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}
+                style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                 onClick={() => setMobileView("lijst")}
               >
                 ← Terug naar overzicht
@@ -4661,7 +4640,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                       <p className="text-lg font-bold truncate" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                         {autoNaam || actief.auto_naam || "Naamloos dossier"}
                       </p>
-                      <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                      <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         {actief.inkoop > 0 ? `Inkoop €${actief.inkoop.toLocaleString("nl-NL")}` : "Nog geen inkoopprijs"}
                         {!detailFoto ? " · geen foto gekoppeld" : ""}
                       </p>
@@ -4676,7 +4655,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   {/* Auto naam */}
                   <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
                     <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Auto</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Auto</p>
                     </div>
                     <div className="p-5">
                       <input
@@ -4693,16 +4672,16 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   {/* Inkoop */}
                   <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
                     <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Inkoop</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Inkoop</p>
                     </div>
                     <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Inkoopprijs (€)</label>
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Inkoopprijs (€)</label>
                         <input type="number" value={inkoopprijs} onChange={(e) => setInkoopprijs(e.target.value)}
                           placeholder="bijv. 8500" className="w-full px-3 py-2.5 text-sm" style={veld} />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>BTW type</label>
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>BTW type</label>
                         <Dropdown
                           value={btwType}
                           onChange={(v) => setBtwType(v as "marge" | "21")}
@@ -4714,7 +4693,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                         />
                       </div>
                       {btwType === "21" && (
-                        <p className="col-span-full text-[10px] leading-relaxed" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                        <p className="col-span-full text-[10px] leading-relaxed" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                           Inkoopprijs excl. BTW invullen, verkoopprijs incl. BTW.
                         </p>
                       )}
@@ -4724,7 +4703,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   {/* Kosten */}
                   <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
                     <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Extra kosten</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Extra kosten</p>
                     </div>
                     <div className="p-5 flex flex-col gap-3">
                       {kosten.map((k, i) => (
@@ -4732,17 +4711,17 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                           <input type="text" value={k.label} onChange={(e) => updateRegel(i, "label", e.target.value)}
                             placeholder="Omschrijving" className="flex-1 px-3 py-2 text-sm" style={veld} />
                           <div className="relative" style={{ width: "110px" }}>
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>€</span>
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>€</span>
                             <input type="number" value={k.bedrag} onChange={(e) => updateRegel(i, "bedrag", e.target.value)}
                               placeholder="0" className="w-full pl-8 pr-3 py-2 text-sm" style={veld} />
                           </div>
-                          <button onClick={() => removeRegel(i)} className="flex-shrink-0 p-2 transition-all hover:opacity-60" style={{ color: "rgba(0,19,55,0.3)" }}>
+                          <button onClick={() => removeRegel(i)} className="flex-shrink-0 p-2 transition-all hover:opacity-60" style={{ color: "rgba(0,19,55,0.62)" }}>
                             <Trash2 size={14} />
                           </button>
                         </div>
                       ))}
                       <button onClick={addRegel} className="mt-1 flex items-center gap-1.5 text-xs transition-all hover:opacity-70"
-                        style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                        style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         <Plus size={12} /> Regel toevoegen
                       </button>
                     </div>
@@ -4751,11 +4730,11 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   {/* Verkoopprijs */}
                   <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
                     <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Gewenste verkoopprijs</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Gewenste verkoopprijs</p>
                     </div>
                     <div className="p-5">
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>€</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm pointer-events-none" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>€</span>
                         <input type="number" value={verkoopprijs} onChange={(e) => setVerkoopprijs(e.target.value)}
                           placeholder={calc.breakEven > 0 ? ("Min. " + Math.ceil(calc.breakEven).toLocaleString("nl-NL") + " voor break-even") : "bijv. 11500"}
                           className="w-full pl-12 pr-3 py-2.5 text-sm" style={veld} />
@@ -4769,18 +4748,18 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   {/* Kostprijsoverzicht */}
                   <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card, 14px)", overflow: "hidden" }}>
                     <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Kostprijsoverzicht</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Kostprijsoverzicht</p>
                     </div>
                     <div className="p-5">
                       <table className="w-full text-sm" style={{ fontFamily: "var(--font-inter)" }}>
                         <tbody>
                           <tr>
-                            <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>Inkoopprijs</td>
+                            <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>Inkoopprijs</td>
                             <td className="py-1.5 text-right font-semibold" style={{ color: "#001337" }}>{calc.inkoop > 0 ? ("€ " + calc.fmt(calc.inkoop)) : "---"}</td>
                           </tr>
                           {kosten.filter((k) => calc.n(k.bedrag) > 0).map((k, i) => (
                             <tr key={i}>
-                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>{k.label || "Kosten"}</td>
+                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>{k.label || "Kosten"}</td>
                               <td className="py-1.5 text-right font-semibold" style={{ color: "#001337" }}>{"€ " + calc.fmt(calc.n(k.bedrag))}</td>
                             </tr>
                           ))}
@@ -4790,8 +4769,8 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                           </tr>
                           {calc.breakEven > 0 && (
                             <tr>
-                              <td className="py-1" style={{ color: "rgba(0,19,55,0.45)", fontSize: "11px" }}>Break-even verkoopprijs</td>
-                              <td className="py-1 text-right" style={{ color: "rgba(0,19,55,0.45)", fontSize: "11px" }}>{"€ " + calc.fmt(calc.breakEven)}</td>
+                              <td className="py-1" style={{ color: "rgba(0,19,55,0.62)", fontSize: "11px" }}>Break-even verkoopprijs</td>
+                              <td className="py-1 text-right" style={{ color: "rgba(0,19,55,0.62)", fontSize: "11px" }}>{"€ " + calc.fmt(calc.breakEven)}</td>
                             </tr>
                           )}
                         </tbody>
@@ -4809,29 +4788,29 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                         borderBottom: ("1px solid " + (calc.winststatus === "winst" ? "#bbf7d0" : calc.winststatus === "verlies" ? "#fecaca" : "rgba(0,19,55,0.06)")),
                         backgroundColor: calc.winststatus === "winst" ? "rgba(21,128,61,0.05)" : calc.winststatus === "verlies" ? "rgba(185,28,28,0.04)" : "rgba(0,19,55,0.02)",
                       }}>
-                        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Resultaat</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Resultaat</p>
                       </div>
                       <div className="p-5">
                         <table className="w-full text-sm" style={{ fontFamily: "var(--font-inter)" }}>
                           <tbody>
                             <tr>
-                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>Verkoopprijs</td>
+                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>Verkoopprijs</td>
                               <td className="py-1.5 text-right font-semibold" style={{ color: "#001337" }}>{"€ " + calc.fmt(calc.verkoop)}</td>
                             </tr>
                             {btwType === "marge" && calc.verkoop > 0 && (
                               <tr>
-                                <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>Bruto marge</td>
+                                <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>Bruto marge</td>
                                 <td className="py-1.5 text-right font-semibold" style={{ color: "#001337" }}>{"€ " + calc.fmt(calc.verkoop - calc.totaalKostprijs)}</td>
                               </tr>
                             )}
                             {btwType === "21" && (
                               <tr>
-                                <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>Excl. BTW</td>
+                                <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>Excl. BTW</td>
                                 <td className="py-1.5 text-right font-semibold" style={{ color: "#001337" }}>{"€ " + calc.fmt(calc.verkoopExBtw)}</td>
                               </tr>
                             )}
                             <tr>
-                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.55)" }}>{btwType === "marge" ? "BTW afdragen (op marge)" : "BTW afdragen (21%)"}</td>
+                              <td className="py-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>{btwType === "marge" ? "BTW afdragen (op marge)" : "BTW afdragen (21%)"}</td>
                               <td className="py-1.5 text-right font-semibold" style={{ color: calc.btwAfdracht > 0 ? "#b45309" : "rgba(0,19,55,0.55)" }}>
                                 {calc.btwAfdracht > 0 ? ("− € " + calc.fmt(calc.btwAfdracht)) : "€ 0,00"}
                               </td>
@@ -4844,7 +4823,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                             </tr>
                             {calc.winstPct !== 0 && (
                               <tr>
-                                <td style={{ color: "rgba(0,19,55,0.4)", fontSize: "11px" }}>Winstmarge</td>
+                                <td style={{ color: "rgba(0,19,55,0.62)", fontSize: "11px" }}>Winstmarge</td>
                                 <td className="text-right" style={{ color: calc.winstPct > 0 ? "#15803d" : "#b91c1c", fontSize: "11px", fontWeight: 600 }}>
                                   {(calc.winstPct > 0 ? "+" : "") + calc.winstPct + "%"}
                                 </td>
@@ -4857,7 +4836,7 @@ function CalculatorContent({ autos = [], focus, onFocusGebruikt }: {
                   )}
 
                   {calc.totaalKostprijs > 0 && calc.verkoop === 0 && (
-                    <div className="px-4 py-3 text-xs" style={{ backgroundColor: "rgba(0,19,55,0.03)", border: "1px solid rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
+                    <div className="px-4 py-3 text-xs" style={{ backgroundColor: "rgba(0,19,55,0.03)", border: "1px solid rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
                       Vul een verkoopprijs in om je winst te berekenen.<br />
                       <strong style={{ color: "#001337" }}>{"Break-even: € " + calc.fmt(calc.breakEven)}</strong>
                     </div>
@@ -5007,7 +4986,7 @@ function KentekenWidget() {
           <Search size={14} style={{ color: "#001337" }} />
         </div>
         <h2 className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Kenteken Check</h2>
-        <span className="text-[10px] ml-auto" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+        <span className="text-[10px] ml-auto" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Bron: RDW open data
         </span>
       </div>
@@ -5051,7 +5030,7 @@ function KentekenWidget() {
                 <p className="text-base font-bold leading-tight" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
                   {r.merk} {r.model}
                 </p>
-                <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   {[r.bouwjaar, r.brandstof, r.vermogen].filter(Boolean).join(" · ")}
                 </p>
               </div>
@@ -5080,13 +5059,13 @@ function KentekenWidget() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5">
               {groepen.map((g) => (
                 <div key={g.titel}>
-                  <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {g.titel}
                   </p>
                   <div className="flex flex-col">
                     {g.velden.map(([l, v]) => (
                       <div key={l} className="flex items-baseline justify-between gap-3 py-1" style={{ borderBottom: "1px solid rgba(0,19,55,0.05)" }}>
-                        <p className="text-[11px] flex-shrink-0" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>{l}</p>
+                        <p className="text-[11px] flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{l}</p>
                         <p className="text-[11px] font-semibold text-right" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>{v}</p>
                       </div>
                     ))}

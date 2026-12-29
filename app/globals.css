@@ -9,8 +9,12 @@
   --gray-light: #f8f8f8;
   --gray: #9ca3af;
   /* Eén afrondingsschaal voor het hele dashboard: kaarten zachter, knoppen iets strakker. */
-  --radius-card: 14px;
-  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-control: 12px;
+  /* Koppen en cijfers gebruiken dezelfde letter als de rest. */
+  --font-playfair: var(--font-inter);
+  /* Ruimte die de knoppenbalk op de telefoon inneemt; zwevende meldingen blijven erboven. */
+  --onderbalk: 0px;
 }
 
 * {
@@ -181,5 +185,86 @@ textarea {
   .drawer-offset-sidebar {
     left: 244px !important;
     width: calc(100% - 244px) !important;
+  }
+}
+
+/* ── Schil ── */
+.jg-app {
+  background: linear-gradient(135deg, #f7f9fd, #e6edf9 45%, #d8e3f5 75%, #eef2f9);
+  font-family: var(--font-inter);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eén stijl voor elke openklappende lijst. */
+.jg-lijst {
+  background: #ffffff;
+  border: 1px solid rgba(0, 19, 55, 0.1);
+  border-radius: 16px;
+  padding: 6px;
+  box-shadow: 0 18px 44px -14px rgba(0, 19, 55, 0.38);
+}
+.jg-optie {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  text-align: left;
+  font-family: var(--font-inter);
+  font-size: 13.5px;
+  color: #001337;
+}
+/* Paginakoppen en tabbalken: overal dezelfde lichte balk in plaats van wit met een lijn. */
+.jg-app main .sticky.top-0,
+.jg-app main .sticky.z-30 {
+  background-color: rgba(238, 243, 251, 0.92) !important;
+  border-bottom-color: transparent !important;
+  border-radius: 0 !important;
+}
+.jg-optie:hover,
+.jg-optie:focus-visible {
+  background: #edf2fb;
+}
+.jg-optie[aria-selected="true"] {
+  background: #e3eafb;
+  font-weight: 600;
+}
+.jg-app button:focus-visible,
+.jg-app a:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+.jg-menu button:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -2px;
+}
+
+/* Kleinste teksten overal leesbaar: 9 en 10px waren op een telefoon niet te lezen. */
+.text-\[9px\],
+.text-\[10px\] {
+  font-size: 11.5px;
+}
+.text-\[11px\] {
+  font-size: 12.5px;
+}
+.jg-app .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --onderbalk: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Onder 16px zoomt een iPhone in zodra je een veld aantikt. */
+  input,
+  textarea {
+    font-size: 16px !important;
+  }
+  .jg-app main button,
+  .jg-optie {
+    min-height: 42px;
   }
 }

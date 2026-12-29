@@ -211,7 +211,7 @@ function Kaart({
         )}
         <h3 className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>{titel}</h3>
         {rechts && (
-          <span className="text-[11px] ml-auto" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <span className="text-[11px] ml-auto" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {rechts}
           </span>
         )}
@@ -224,7 +224,7 @@ function Kaart({
 function Leeg({ tekst }: { tekst: string }) {
   return (
     <div className="flex items-center justify-center" style={{ height: 150 }}>
-      <p className="text-sm" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>{tekst}</p>
+      <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{tekst}</p>
     </div>
   );
 }
@@ -233,14 +233,14 @@ function Leeg({ tekst }: { tekst: string }) {
 function Cijfer({ label, waarde, sub }: { label: string; waarde: string | number; sub?: string }) {
   return (
     <div className="min-w-0 px-4 py-4 sm:px-5">
-      <p className="text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+      <p className="text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
         {label}
       </p>
       <p className="text-xl sm:text-2xl font-bold leading-none break-words" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
         {waarde}
       </p>
       {sub && (
-        <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>{sub}</p>
+        <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{sub}</p>
       )}
     </div>
   );
@@ -281,7 +281,7 @@ export default function StatistiekenContent() {
     <div>
       <div className="px-4 md:px-8 pt-4 md:pt-5 sticky top-0 z-10" style={{ backgroundColor: "#ffffff", borderBottom: "1px solid rgba(0,19,55,0.08)" }}>
         <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Statistieken</h2>
-        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Overzicht van je bedrijfsprestaties
         </p>
         {/* Bladen — houdt de pagina kort in plaats van één lange kolom */}
@@ -386,7 +386,7 @@ export default function StatistiekenContent() {
                                 <div title={`${m.verkocht} verkocht`} style={{ width: `${(m.verkocht / max) * 100}%`, backgroundColor: BLAUW_LICHT, marginLeft: m.voorraad > 0 ? 2 : 0 }} />
                               )}
                             </div>
-                            <span className="w-14 sm:w-[90px] text-[11px] flex-shrink-0 text-right" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                            <span className="w-14 sm:w-[90px] text-[11px] flex-shrink-0 text-right" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                               {m.voorraad} · {m.verkocht}
                             </span>
                           </div>
@@ -399,12 +399,12 @@ export default function StatistiekenContent() {
                       { label: "Op voorraad", kleur: BLAUW },
                       { label: "Verkocht", kleur: BLAUW_LICHT },
                     ].map((l) => (
-                      <span key={l.label} className="flex items-center gap-1.5 text-[11px]" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                      <span key={l.label} className="flex items-center gap-1.5 text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         <span style={{ width: 10, height: 10, backgroundColor: l.kleur, display: "inline-block", borderRadius: 2 }} />
                         {l.label}
                       </span>
                     ))}
-                    <span className="text-[11px] ml-auto" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <span className="text-[11px] ml-auto" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       Standtijd per merk staat onder Standtijd &amp; Merken
                     </span>
                   </div>

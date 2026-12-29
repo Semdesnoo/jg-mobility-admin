@@ -233,11 +233,11 @@ export default function TaxatieAanvragenContent({
   };
 
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       <header className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8" style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}>
         <div className="min-w-0">
           <h2 className="truncate text-[17px] sm:text-[19px]" style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}>Taxatieaanvragen</h2>
-          <p className="hidden sm:block" style={micro(T.ink(0.38))}>Websiteaanvraag → calculator → goedgekeurde e-mail</p>
+          <p className="hidden sm:block" style={micro(T.ink(0.62))}>Websiteaanvraag → calculator → goedgekeurde e-mail</p>
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span style={klein()}>{(aanvragen ?? []).length} totaal</span>
@@ -263,7 +263,7 @@ export default function TaxatieAanvragenContent({
         {aanvragen === null ? (
           <div className="flex justify-center py-20"><Spinner size={24} /></div>
         ) : zichtbaar.length === 0 ? (
-          <Panel title="Geen aanvragen"><p className="py-8 text-center" style={body(13, T.ink(0.45))}>Er staan geen taxatieaanvragen in deze fase.</p></Panel>
+          <Panel title="Geen aanvragen"><p className="py-8 text-center" style={body(13, T.ink(0.62))}>Er staan geen taxatieaanvragen in deze fase.</p></Panel>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
             <Panel title="Aanvragen" meta={String(zichtbaar.length)} className="xl:sticky xl:top-[118px]">

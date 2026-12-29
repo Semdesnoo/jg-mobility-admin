@@ -173,7 +173,7 @@ export default function VerkopersContent() {
   };
 
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       <header
         className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
         style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
@@ -185,7 +185,7 @@ export default function VerkopersContent() {
           Verkopersradar
         </h2>
         <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.35))}>
+        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
           {actieveTab.context}
         </p>
         <div className="ml-auto flex items-stretch gap-0 flex-shrink-0">
@@ -197,7 +197,7 @@ export default function VerkopersContent() {
               className={`${i > 0 ? "hidden sm:flex" : "flex"} flex-col items-end justify-center px-3 md:px-4 transition-all hover:opacity-60`}
               style={{ borderLeft: i > 0 ? `1px solid ${T.line}` : undefined }}
             >
-              <span style={{ ...micro(T.ink(0.32)), fontSize: 8.5 }}>{k.label}</span>
+              <span style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>{k.label}</span>
               <span style={num(15)}>{k.waarde}</span>
             </button>
           ))}
@@ -347,7 +347,7 @@ function ZoekTab({
               <strong style={{ color: T.navy }}> alle merken doen mee</strong>, zolang het maar een
               particulier is.
             </p>
-            <p style={body(11.5, T.ink(0.45))}>
+            <p style={body(11.5, T.ink(0.62))}>
               Doorzocht: <strong style={{ color: T.navy }}>Marktplaats</strong> en{" "}
               <strong style={{ color: T.navy }}>AutoScout24</strong>. AutoWereld en Facebook
               Marketplace kunnen niet: die laten hun advertenties alleen aan ingelogde bezoekers zien.
@@ -379,7 +379,7 @@ function ZoekTab({
               </Btn>
             </div>
 
-            <p style={body(11.5, T.ink(0.45))}>
+            <p style={body(11.5, T.ink(0.62))}>
               Loopt alle merken langs op beide sites — een seconde of tien.{" "}
               <strong style={{ color: T.navy }}>Dit kost niets:</strong> er wordt alleen opgehaald wat
               openbaar op de overzichtspagina&apos;s staat. Pas als jij bij Verkopers iemand aanvinkt,
@@ -408,7 +408,7 @@ function ZoekTab({
               />
             </div>
             {resultaat.merken && resultaat.merken.length > 0 && (
-              <p className="mb-2" style={body(12, T.ink(0.5))}>
+              <p className="mb-2" style={body(12, T.ink(0.62))}>
                 Alle {resultaat.merken.length} merken doorzocht op beide sites.
               </p>
             )}
@@ -422,7 +422,7 @@ function ZoekTab({
             )}
             {resultaat.toelichting && <p style={body(12.5)}>{resultaat.toelichting}</p>}
             {resultaat.toegevoegd === 0 ? (
-              <p className="mt-2" style={body(12, T.ink(0.5))}>
+              <p className="mt-2" style={body(12, T.ink(0.62))}>
                 Niets nieuws gevonden. Waarschijnlijk ken je alles al wat er nu binnen je zoekgrenzen
                 staat. Zet de actieradius ruimer of verbreed de prijsklasse om meer te zien.
               </p>
@@ -791,7 +791,7 @@ function LeadsTab({
           <div className="flex flex-col items-center justify-center gap-3 py-20">
             <Spinner size={20} />
             <p style={body(13, T.navy)}>Marktplaats en AutoScout24 worden doorzocht…</p>
-            <p style={body(11.5, T.ink(0.45))}>
+            <p style={body(11.5, T.ink(0.62))}>
               Ze verschijnen hier zodra hij klaar is — een seconde of tien.
             </p>
           </div>
@@ -884,7 +884,7 @@ function LeadsTab({
             placeholder="€ van"
             style={{ ...FILTER_VELD, width: 84 }}
           />
-          <span style={body(12, T.ink(0.3))}>–</span>
+          <span style={body(12, T.ink(0.62))}>–</span>
           <input
             type="number"
             value={prijsTot}
@@ -919,7 +919,7 @@ function LeadsTab({
           <Check size={11} /> {selecteerStand ? "Klaar met selecteren" : "Selecteren"}
         </Btn>
 
-        <span style={{ ...micro(T.ink(0.4)), marginLeft: "auto" }}>
+        <span style={{ ...micro(T.ink(0.62)), marginLeft: "auto" }}>
           {zichtbaar.length} van {teBeoordelen.length}
         </span>
 
@@ -1289,7 +1289,7 @@ function LeadKaart({
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-center gap-1.5 transition-all hover:opacity-70"
-          style={{ borderTop: `1px solid ${T.line}`, padding: "7px 12px", color: T.ink(0.5), fontFamily: T.inter, fontSize: 11 }}
+          style={{ borderTop: `1px solid ${T.line}`, padding: "7px 12px", color: T.ink(0.62), fontFamily: T.inter, fontSize: 11 }}
         >
           <ExternalLink size={11} /> Open de advertentie
         </a>
@@ -1314,7 +1314,7 @@ function KaartInhoud({ lead, st }: { lead: Lead; st: { label: string; kleur: str
         <Pill color={st.kleur}>{st.label}</Pill>
         <Pill color={lead.bron === "AutoScout24" ? T.teal : T.blauw}>{lead.bron}</Pill>
       </div>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mb-2" style={body(11.5, T.ink(0.5))}>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mb-2" style={body(11.5, T.ink(0.62))}>
         {lead.bouwjaar && <span>{lead.bouwjaar}</span>}
         {lead.km && <span>{Number(lead.km).toLocaleString("nl-NL")} km</span>}
         {lead.vraagprijs > 0 && (
@@ -1323,7 +1323,7 @@ function KaartInhoud({ lead, st }: { lead: Lead; st: { label: string; kleur: str
         {lead.plaats && <span>· {lead.plaats}</span>}
       </div>
       <div className="flex items-center gap-2">
-        <span style={{ ...micro(T.ink(0.32)), fontSize: 8.5, flexShrink: 0 }}>Kans</span>
+        <span style={{ ...micro(T.ink(0.62)), fontSize: 8.5, flexShrink: 0 }}>Kans</span>
         <div className="flex-1 min-w-0">
           <Segments score={lead.kans_score} />
         </div>
@@ -1512,7 +1512,7 @@ function NakijkPaneel({
           {alVerstuurd && <Pill color={T.groen} solid>Verstuurd</Pill>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1" style={body(12.5, T.ink(0.55))}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1" style={body(12.5, T.ink(0.62))}>
           {lead.vraagprijs > 0 && (
             <span style={{ color: T.navy, fontWeight: 700, fontSize: 15 }}>
               € {lead.vraagprijs.toLocaleString("nl-NL")}
@@ -1558,12 +1558,12 @@ function NakijkPaneel({
           <div className="flex flex-col items-center justify-center gap-3 py-12">
             <Spinner size={18} />
             <span style={body(12.5)}>De AI leest de advertentie en schrijft een tekst…</span>
-            <span style={body(11.5, T.ink(0.4))}>Een seconde of twintig. Je kunt gerust doorklikken.</span>
+            <span style={body(11.5, T.ink(0.62))}>Een seconde of twintig. Je kunt gerust doorklikken.</span>
           </div>
         ) : !bericht ? (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <MessageSquare size={26} color={T.ink(0.2)} />
-            <p style={body(12.5, T.ink(0.55))} className="max-w-md">
+            <p style={body(12.5, T.ink(0.62))} className="max-w-md">
               Nog geen tekst. De AI leest deze advertentie en schrijft een persoonlijk bericht over
               díe auto — met het aanbod dat wij hem waarschijnlijk sneller en voor een betere prijs
               kunnen verkopen.
@@ -1571,12 +1571,12 @@ function NakijkPaneel({
             <Btn onClick={onSchrijf} size="lg">
               <Sparkles size={13} /> Genereer tekst
             </Btn>
-            <span style={body(11, T.ink(0.35))}>Kost ongeveer 2 cent</span>
+            <span style={body(11, T.ink(0.62))}>Kost ongeveer 2 cent</span>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <p style={micro(T.ink(0.4))}>
+              <p style={micro(T.ink(0.62))}>
                 Bericht voor de berichtenbox van {lead.bron || "het platform"}
               </p>
               {!alVerstuurd && (
@@ -1610,7 +1610,7 @@ function NakijkPaneel({
                     {bezig === "versturen" ? <Spinner size={12} /> : <Check size={13} />} 3 · Verstuurd
                   </Btn>
                 </div>
-                <p style={body(11.5, T.ink(0.45))}>
+                <p style={body(11.5, T.ink(0.62))}>
                   Kopieer de tekst, open de advertentie, plak hem in de berichtenbox en verstuur daar.
                   Klik daarna op <strong style={{ color: T.navy }}>Verstuurd</strong> — dan komt hij in
                   het verzendlog en krijgt deze verkoper nooit een tweede bericht.
@@ -1619,7 +1619,7 @@ function NakijkPaneel({
                 {/* Mailen kan alleen als er een adres bekend is. Particulieren zetten dat
                     niet in hun advertentie, dus dit is de uitzondering. */}
                 <details style={{ borderTop: `1px solid ${T.line}`, paddingTop: 10 }}>
-                  <summary className="cursor-pointer select-none py-1" style={{ ...micro(T.ink(0.4)), listStyle: "revert" }}>
+                  <summary className="cursor-pointer select-none py-1" style={{ ...micro(T.ink(0.62)), listStyle: "revert" }}>
                     Mailen in plaats van de berichtenbox
                   </summary>
                   <div className="pt-2 flex flex-col gap-2">
@@ -1650,7 +1650,7 @@ function NakijkPaneel({
         style={{ borderTop: `1px solid ${T.line}`, backgroundColor: "rgba(0,19,55,0.015)" }}
       >
         {alVerstuurd && lead.verstuurd_op && (
-          <span style={body(11.5, T.ink(0.5))}>
+          <span style={body(11.5, T.ink(0.62))}>
             Verstuurd op {new Date(lead.verstuurd_op).toLocaleDateString("nl-NL")}
           </span>
         )}
@@ -2023,7 +2023,7 @@ function NakijkenTab({
                     type="button"
                     onClick={() => { setZoek(""); setMerkFilter(""); }}
                     className="flex-shrink-0 transition-all hover:opacity-70"
-                    style={{ ...klein(T.ink(0.45)), textDecoration: "underline" }}
+                    style={{ ...klein(T.ink(0.62)), textDecoration: "underline" }}
                   >
                     wis
                   </button>
@@ -2329,7 +2329,7 @@ function BlokkadeTab({
                   <span className="flex-1 min-w-0 truncate" style={{ fontFamily: T.inter, fontSize: 12.5, color: T.navy }}>
                     {b.waarde}
                   </span>
-                  <span className="hidden sm:block truncate" style={body(11, T.ink(0.4))}>
+                  <span className="hidden sm:block truncate" style={body(11, T.ink(0.62))}>
                     {b.reden}
                   </span>
                   <button

@@ -471,7 +471,7 @@ export default function TaxatieTab({
         style={{ top: T.chrome + 16 }}
       >
         {/* Stap 1 — voertuig */}
-        <Panel title="Stap 1 · Voertuig" icon={<Search size={13} style={{ color: T.ink(0.35) }} />}>
+        <Panel title="Stap 1 · Voertuig" icon={<Search size={13} style={{ color: T.ink(0.62) }} />}>
           <div className="relative">
             <span
               className="absolute left-0 top-0 bottom-0 flex items-center justify-center"
@@ -516,7 +516,7 @@ export default function TaxatieTab({
 
           {rdwFout && !rdw && !rdwLaden && (
             <div className="mt-4 pt-4 flex flex-col gap-2" style={{ borderTop: `1px solid ${T.line}` }}>
-              <p style={klein(T.ink(0.55))}>Zelf invullen, dan kun je toch taxeren:</p>
+              <p style={klein(T.ink(0.62))}>Zelf invullen, dan kun je toch taxeren:</p>
               <div className="grid grid-cols-2 gap-2">
                 {([
                   ["merk", "Merk"],
@@ -572,7 +572,7 @@ export default function TaxatieTab({
               <p style={{ fontFamily: T.play, fontSize: 17, fontWeight: 700, color: T.navy }}>
                 {rdw.merk} {rdw.model}
               </p>
-              <p className="mt-0.5 mb-3" style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.45) }}>
+              <p className="mt-0.5 mb-3" style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>
                 {[rdw.bouwjaar, rdw.brandstof, rdw.bodytype, rdw.kleur].filter(Boolean).join(" · ")}
               </p>
               <dl className="flex flex-col">
@@ -627,7 +627,7 @@ export default function TaxatieTab({
                       ))
                     )}
                     {metingen.length > 0 && (
-                      <p style={klein(T.ink(0.45))}>
+                      <p style={klein(T.ink(0.62))}>
                         Eerder genoteerd:{" "}
                         {metingen
                           .map((m) => `${fmtGetal(m.km)} km (${new Date(m.datum).toLocaleDateString("nl-NL")})`)
@@ -642,7 +642,7 @@ export default function TaxatieTab({
         </Panel>
 
         {/* Stap 2 — stand en marge */}
-        <Panel title="Stap 2 · Stand, marge en kosten" icon={<Gauge size={13} style={{ color: T.ink(0.35) }} />}>
+        <Panel title="Stap 2 · Stand, marge en kosten" icon={<Gauge size={13} style={{ color: T.ink(0.62) }} />}>
           <div className="flex flex-col gap-4">
             <Field
               label="Kilometerstand"
@@ -690,7 +690,7 @@ export default function TaxatieTab({
                     </Chip>
                   ))}
                 </div>
-                <p className="mt-1.5" style={klein(T.ink(0.45))}>
+                <p className="mt-1.5" style={klein(T.ink(0.62))}>
                   {uitvoering
                     ? `Analyseer opnieuw om alleen ${uitvoering}-uitvoeringen mee te rekenen.`
                     : "Het kenteken zegt niets over de uitvoering. Weet je hem, kies hem dan — dat scheelt vaak duizenden euro's."}
@@ -708,7 +708,7 @@ export default function TaxatieTab({
                   BTW-auto
                 </Chip>
               </div>
-              <p className="mt-1.5" style={klein(T.ink(0.45))}>
+              <p className="mt-1.5" style={klein(T.ink(0.62))}>
                 {btwType === "marge"
                   ? "Koop je van een particulier, dan is het altijd marge. Je draagt 21/121 over je winst af."
                   : "Alleen bij inkoop van een bedrijf met btw-factuur. De 21% gaat eerst van de verkoopprijs af."}
@@ -783,7 +783,7 @@ export default function TaxatieTab({
             <Btn variant="primair" size="lg" full disabled={!klaarVoorAnalyse || laden} onClick={analyseer}>
               {laden ? <><Spinner size={14} tone="donker" /> Markt analyseren…</> : <><BarChart2 size={15} /> Analyseer markt</>}
             </Btn>
-            <p className="-mt-2" style={klein(T.ink(0.35))}>
+            <p className="-mt-2" style={klein(T.ink(0.62))}>
               {klaarVoorAnalyse
                 ? "Doorzoekt Marktplaats, AutoScout24 en Gaspedaal · 20-45 seconden"
                 : !rdw ? "Vul eerst een kenteken in" : "Vul de kilometerstand in om te kunnen analyseren"}
@@ -1019,14 +1019,14 @@ export default function TaxatieTab({
             icon={<Spinner size={13} />}
             meta={`${scanStap} sec verstreken · duurt 20-45 sec`}
           >
-            <p className="mb-3" style={body(12, T.ink(0.55))}>
+            <p className="mb-3" style={body(12, T.ink(0.62))}>
               De koerslijst hierboven is al berekend. De scan zoekt nu het werkelijke aanbod erbij:
             </p>
             <ul className="flex flex-col gap-1.5">
               {SCAN_OMVAT.map((s) => (
                 <li key={s} className="flex items-start gap-2.5">
-                  <Clock size={12} style={{ color: T.ink(0.3), flexShrink: 0, marginTop: 2 }} />
-                  <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.55) }}>{s}</span>
+                  <Clock size={12} style={{ color: T.ink(0.62), flexShrink: 0, marginTop: 2 }} />
+                  <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{s}</span>
                 </li>
               ))}
             </ul>
@@ -1059,7 +1059,7 @@ export default function TaxatieTab({
             {uitlegFout && <Foutmelding>{uitlegFout}</Foutmelding>}
 
             {!uitleg && !uitlegBezig && !uitlegFout && (
-              <p style={body(12.5, T.ink(0.55))}>
+              <p style={body(12.5, T.ink(0.62))}>
                 Laat in gewone taal uitschrijven waarom dit bod eruit komt: hoeveel vergelijkbare
                 auto&apos;s er zijn gevonden, wat die vragen, wat de kilometerstand doet, en wat er
                 aan btw, kosten en marge af gaat. Alle bedragen komen uit de berekening hiernaast —
@@ -1090,7 +1090,7 @@ export default function TaxatieTab({
                   >
                     Kopieer tekst
                   </Btn>
-                  <span style={body(11.5, T.ink(0.45))}>
+                  <span style={body(11.5, T.ink(0.62))}>
                     Lees hem even door voor je hem gebruikt — hij staat onder voorbehoud van
                     bezichtiging.
                   </span>
@@ -1144,7 +1144,7 @@ export default function TaxatieTab({
                       className="flex items-center justify-between px-3 py-2"
                       style={{ backgroundColor: "rgba(0,19,55,0.02)", border: `1px solid ${T.line}` }}
                     >
-                      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.55) }}>{platform}</span>
+                      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{platform}</span>
                       <span style={num(13)}>{fmt(Number(prijs))}</span>
                     </div>
                   ))}
@@ -1312,11 +1312,11 @@ export default function TaxatieTab({
 
         {/* Colofon */}
         <div className="flex items-center justify-between gap-4 flex-wrap pt-1">
-          <p style={klein(T.ink(0.35))}>
+          <p style={klein(T.ink(0.62))}>
             Bronnen: RDW open data · Marktplaats · AutoScout24 · Gaspedaal · JG koerslijst
           </p>
           {b?.bron && (
-            <p style={klein(T.ink(0.35))}>
+            <p style={klein(T.ink(0.62))}>
               Waardebepaling op basis van: {b.bron}
             </p>
           )}

@@ -145,7 +145,7 @@ export default function GmailWidget() {
             <p className="text-sm font-semibold mb-1" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
               {reden === "verlopen" ? "Gmail-koppeling verlopen" : "Gmail nog niet gekoppeld"}
             </p>
-            <p className="text-xs mb-5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", lineHeight: 1.65 }}>
+            <p className="text-xs mb-5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.65 }}>
               {reden === "verlopen"
                 ? "Google heeft het token ingetrokken. Staat je OAuth-scherm nog op “Testing”, dan gebeurt dit elke 7 dagen — zet het op Internal of In production om dat te stoppen."
                 : "Koppel info@jgmobility.nl om mails te lezen en te beantwoorden vanuit het dashboard"}
@@ -178,7 +178,7 @@ export default function GmailWidget() {
                 className="text-xs flex gap-2 mb-1"
                 style={{ color: "rgba(0,19,55,0.6)", fontFamily: "var(--font-inter)", overflowWrap: "anywhere" }}
               >
-                <span style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }}>{i + 1}.</span>
+                <span style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }}>{i + 1}.</span>
                 {stap}
               </p>
             ))}
@@ -221,7 +221,7 @@ export default function GmailWidget() {
           <RefreshCw
             size={12}
             className={loading ? "animate-spin" : ""}
-            style={{ color: "rgba(0,19,55,0.35)" }}
+            style={{ color: "rgba(0,19,55,0.62)" }}
           />
         </button>
       </div>
@@ -277,7 +277,7 @@ export default function GmailWidget() {
           </div>
         ) : messages.length === 0 ? (
           <div className="text-center py-14">
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.3)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               Geen berichten
             </p>
           </div>
@@ -310,7 +310,7 @@ export default function GmailWidget() {
                     </span>
                     <span
                       className="text-[10px] flex-shrink-0"
-                      style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}
+                      style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                     >
                       {formatDate(msg.date)}
                     </span>
@@ -325,14 +325,14 @@ export default function GmailWidget() {
                   >
                     {msg.subject || "(geen onderwerp)"}
                   </p>
-                  <p className="text-xs truncate" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-xs truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {msg.snippet}
                   </p>
                 </div>
                 {expandedId === msg.id ? (
-                  <ChevronUp size={12} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />
+                  <ChevronUp size={12} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
                 ) : (
-                  <ChevronDown size={12} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />
+                  <ChevronDown size={12} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
                 )}
               </button>
 
@@ -352,10 +352,10 @@ export default function GmailWidget() {
                   ) : detail ? (
                     <>
                       <div className="mb-3 pb-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.08)" }}>
-                        <p className="text-xs" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", overflowWrap: "anywhere" }}>
+                        <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", overflowWrap: "anywhere" }}>
                           Van: <span style={{ color: "#001337" }}>{detail.from}</span>
                         </p>
-                        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", overflowWrap: "anywhere" }}>
+                        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", overflowWrap: "anywhere" }}>
                           Datum: <span style={{ color: "#001337" }}>{detail.date}</span>
                         </p>
                       </div>

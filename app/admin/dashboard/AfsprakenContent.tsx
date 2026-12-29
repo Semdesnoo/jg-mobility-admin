@@ -199,7 +199,7 @@ export default function AfsprakenContent() {
         <h2 className="text-lg md:text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
           Notities &amp; afspraken
         </h2>
-        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Je eigen kladblok — schrijf op, vink af
         </p>
       </div>
@@ -310,7 +310,7 @@ export default function AfsprakenContent() {
             <p className="text-base font-bold mt-4" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
               Nog niets genoteerd
             </p>
-            <p className="text-sm mt-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+            <p className="text-sm mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
               Schrijf hierboven je eerste notitie of afspraak.
             </p>
           </div>
@@ -319,7 +319,7 @@ export default function AfsprakenContent() {
             {/* ── Te doen ── */}
             {open.length > 0 && (
               <div className="mb-6">
-                <p className="text-[11px] font-bold uppercase tracking-wider mb-2.5 px-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[11px] font-bold uppercase tracking-wider mb-2.5 px-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Te doen · {open.length}
                 </p>
                 <div className="flex flex-col gap-2">
@@ -349,7 +349,7 @@ export default function AfsprakenContent() {
             {/* ── Afgerond ── */}
             {afgerond.length > 0 && (
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider mb-2.5 px-1" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[11px] font-bold uppercase tracking-wider mb-2.5 px-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Afgerond · {afgerond.length}
                 </p>
                 <div className="flex flex-col gap-2">
@@ -504,7 +504,7 @@ function Regel({
                 onClick={() => onOpenDatum(null)}
                 aria-label="Sluiten"
                 className="flex items-center justify-center transition-all hover:opacity-70"
-                style={{ width: 24, height: 24, color: "rgba(0,19,55,0.4)" }}
+                style={{ width: 24, height: 24, color: "rgba(0,19,55,0.62)" }}
               >
                 <X size={13} />
               </button>
@@ -529,7 +529,7 @@ function Regel({
               <button
                 onClick={() => onOpenDatum(it.id)}
                 className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold transition-all hover:opacity-80 opacity-0 group-hover:opacity-100"
-                style={{ fontFamily: "var(--font-inter)", color: "rgba(0,19,55,0.4)", border: "1px dashed rgba(0,19,55,0.2)", borderRadius: 999 }}
+                style={{ fontFamily: "var(--font-inter)", color: "rgba(0,19,55,0.62)", border: "1px dashed rgba(0,19,55,0.2)", borderRadius: 999 }}
               >
                 <Calendar size={11} /> Datum
               </button>

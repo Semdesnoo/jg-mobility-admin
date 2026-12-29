@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { Download, AlertTriangle, Calendar, FileArchive, Check } from "lucide-react";
+import Dropdown from "./Dropdown";
 import { boekDatum, betaalDatum, kwartaalVan, maandSleutel, maandNaam } from "@/lib/factuur-periode";
 
 type InkoopFactuur = {
@@ -55,7 +56,7 @@ const kopCel: React.CSSProperties = {
   fontWeight: 700,
   letterSpacing: "0.14em",
   textTransform: "uppercase",
-  color: "rgba(0,19,55,0.4)",
+  color: "rgba(0,19,55,0.62)",
   textAlign: "left",
   whiteSpace: "nowrap",
 };
@@ -332,17 +333,14 @@ export default function InkoopFacturenOverzicht({ facturen }: { facturen: Inkoop
             <h3 style={{ ...kop, fontSize: 14 }}>Kwartaalpakket voor de boekhouder</h3>
           </div>
           {jaren.length > 1 && (
-            <select
-              value={actiefJaar}
-              onChange={(e) => setJaarKeuze(Number(e.target.value))}
-              className="text-sm font-semibold px-3 py-2"
-              style={{ fontFamily: "var(--font-inter)", color: NAVY, border: "1px solid rgba(0,19,55,0.15)", backgroundColor: "#ffffff", borderRadius: "var(--radius-control, 10px)" }}
-              aria-label="Jaar kiezen"
-            >
-              {jaren.map((j) => (
-                <option key={j} value={j}>{j}</option>
-              ))}
-            </select>
+            <div style={{ width: 110 }}>
+              <Dropdown
+                value={String(actiefJaar)}
+                onChange={(v) => setJaarKeuze(Number(v))}
+                options={jaren.map((j) => ({ value: String(j), label: String(j) }))}
+                className="px-3 py-2 font-semibold"
+              />
+            </div>
           )}
           <div className="flex flex-wrap gap-2 ml-auto">
             {[1, 2, 3, 4].map((q) => {

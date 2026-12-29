@@ -174,7 +174,7 @@ function StraalKaart({
         aria-label={`Kaart met een actieradius van ${straalKm} kilometer rond ${punt.naam}`}
       />
 
-      <p className="mt-2" style={body(11.5, T.ink(0.5))}>
+      <p className="mt-2" style={body(11.5, T.ink(0.62))}>
         {binnen.length > 0 ? (
           <>
             Binnen bereik:{" "}
@@ -302,7 +302,7 @@ export default function VerkopersCriteria({
             {bezig ? <Spinner size={11} tone="donker" /> : <Check size={11} />} Opslaan
           </Btn>
         ) : (
-          <span style={{ ...micro(T.ink(0.3)), fontSize: 8.5 }}>opgeslagen</span>
+          <span style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>opgeslagen</span>
         )
       }
     >
@@ -332,7 +332,7 @@ export default function VerkopersCriteria({
               );
             })}
           </div>
-          <p className="mt-1.5" style={body(11, T.ink(0.42))}>
+          <p className="mt-1.5" style={body(11, T.ink(0.62))}>
             {criteria.brandstof.length === 0
               ? "Niets aangevinkt = alle brandstoffen."
               : `Alleen ${criteria.brandstof.join(", ")}.`}
@@ -371,7 +371,7 @@ export default function VerkopersCriteria({
         </div>
 
         {/* Land ligt vast; geen keuze om per ongeluk om te zetten. */}
-        <div className="flex items-start gap-2" style={{ ...body(11.5, T.ink(0.5)), lineHeight: 1.6 }}>
+        <div className="flex items-start gap-2" style={{ ...body(11.5, T.ink(0.62)), lineHeight: 1.6 }}>
           <Globe size={12} color={T.ink(0.35)} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
             Alleen <strong style={{ color: T.navy }}>Nederland</strong>. Advertenties uit België en

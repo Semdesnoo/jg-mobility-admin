@@ -89,7 +89,7 @@ export default function AppBijwerken() {
       className="fixed left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5"
       style={{
         // Boven de systeembalk van iOS uit blijven.
-        bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
+        bottom: "calc(max(env(safe-area-inset-bottom, 0px), var(--onderbalk)) + 16px)",
         zIndex: 9999,
         backgroundColor: "#001337",
         color: "#ffffff",

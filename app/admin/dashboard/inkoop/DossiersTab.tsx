@@ -324,7 +324,7 @@ export default function DossiersTab({
     return (
       <Panel
         title="Nog geen inkoopdossiers"
-        icon={<FolderOpen size={14} style={{ color: T.ink(0.4) }} />}
+        icon={<FolderOpen size={14} style={{ color: T.ink(0.62) }} />}
         meta="Zo werkt het"
         actions={<Btn onClick={onNieuweTaxatie}>Ga naar de Taxatietool</Btn>}
       >
@@ -428,7 +428,7 @@ export default function DossiersTab({
           <div className="relative flex-1 sm:flex-none" style={{ minWidth: 200 }}>
             <Search
               size={13}
-              style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.ink(0.3) }}
+              style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.ink(0.62) }}
             />
             <input
               value={zoek}
@@ -466,7 +466,7 @@ export default function DossiersTab({
       {/* ── Tabel ── */}
       <Panel
         title="Inkoopdossiers"
-        icon={<FolderOpen size={14} style={{ color: T.ink(0.4) }} />}
+        icon={<FolderOpen size={14} style={{ color: T.ink(0.62) }} />}
         meta={`${zichtbaar.length} van ${tellers.alle}`}
         actions={bezig ? <Spinner size={14} /> : undefined}
         flush
@@ -542,7 +542,7 @@ export default function DossiersTab({
                         {[d.merk, d.model].filter(Boolean).join(" ") || "Onbekend"}
                         {d.bouwjaar ? ` ${d.bouwjaar}` : ""}
                       </span>
-                      <span style={{ ...micro(T.ink(0.35)), display: "block", marginTop: 3 }}>
+                      <span style={{ ...micro(T.ink(0.62)), display: "block", marginTop: 3 }}>
                         {d.kenteken || "Geen kenteken"}
                       </span>
                     </Td>
@@ -562,7 +562,7 @@ export default function DossiersTab({
                       <span style={{ display: "block", color: T.navy, fontWeight: 600 }}>
                         {d.naam || "Onbekend"}
                       </span>
-                      <span style={{ ...micro(T.ink(0.35)), display: "block", marginTop: 3 }}>
+                      <span style={{ ...micro(T.ink(0.62)), display: "block", marginTop: 3 }}>
                         {d.telefoon || "Geen nummer"}
                       </span>
                     </Td>
@@ -575,7 +575,7 @@ export default function DossiersTab({
                       {isOpen ? (
                         <ChevronDown size={14} style={{ color: T.navy, display: "inline" }} />
                       ) : (
-                        <ChevronRight size={14} style={{ color: T.ink(0.3), display: "inline" }} />
+                        <ChevronRight size={14} style={{ color: T.ink(0.62), display: "inline" }} />
                       )}
                     </Td>
                   </tr>,

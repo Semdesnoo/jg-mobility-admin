@@ -167,7 +167,7 @@ function TakenBalk({ taken, netKlaar }: { taken: Record<string, Taak>; netKlaar:
   return (
     <div
       className="fixed left-1/2 -translate-x-1/2 flex flex-col gap-1.5"
-      style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)", zIndex: 9998, maxWidth: "calc(100vw - 32px)" }}
+      style={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), var(--onderbalk)) + 16px)", zIndex: 9998, maxWidth: "calc(100vw - 32px)" }}
     >
       {bezig.map((t) => (
         <div

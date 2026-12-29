@@ -15,7 +15,7 @@ import {
 } from "./inkoop/ui";
 import { useAiTaak } from "./AiTaken";
 import { useDialoog } from "./Dialoog";
-import Dropdown from "./Dropdown";
+import Dropdown, { autoOptie } from "./Dropdown";
 
 /**
  * Dagoverzicht van aanvragen.
@@ -73,7 +73,7 @@ const STATUS: Record<string, { label: string; kleur: string }> = {
 };
 
 /** Alle filtervelden even hoog: de padding bepaalt de hoogte, niet een vaste maat. */
-const FILTER_VELD = { ...inputStijl, padding: "7px 10px", fontSize: 12.5 } as const;
+const FILTER_VELD = { ...inputStijl, padding: "7px 10px", fontSize: 12.5, borderRadius: "var(--radius-control)" } as const;
 
 /**
  * Eén knop uit een keuze. Aan elkaar vast betekent "kies er één"; losse chips zouden
@@ -167,12 +167,11 @@ function Keuzelijst({
 
       {open && (
         <div
-          className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto"
-          style={{ backgroundColor: T.paper, border: `1px solid ${T.line2}`, boxShadow: "0 10px 30px rgba(0,19,55,0.14)" }}
+          className="jg-lijst jg-scroll absolute left-0 right-0 z-30 mt-1.5 max-h-72 overflow-auto"
         >
           {leegLabel && (
             <Regelkeuze actief={!waarde} onClick={() => { onKies(""); setOpen(false); }}>
-              <span style={{ color: T.ink(0.45) }}>{leegLabel}</span>
+              <span style={{ color: T.ink(0.62) }}>{leegLabel}</span>
             </Regelkeuze>
           )}
           {opties.map((o) => (
@@ -200,12 +199,9 @@ function Regelkeuze({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2 w-full px-2.5 py-2 text-left transition-all hover:bg-[rgba(0,19,55,0.04)]"
-      style={{
-        fontFamily: T.inter,
-        fontSize: 12.5,
-        backgroundColor: actief ? "rgba(0,19,55,0.05)" : "transparent",
-      }}
+      aria-selected={actief}
+      role="option"
+      className="jg-optie"
     >
       {children}
     </button>
@@ -437,7 +433,7 @@ export default function AanvragenContent({
             type="button"
             onClick={() => { setZoek(""); setStatusFilter(""); setKanaalFilter(""); }}
             className="transition-all hover:opacity-70"
-            style={{ ...klein(T.ink(0.45)), textDecoration: "underline" }}
+            style={{ ...klein(T.ink(0.62)), textDecoration: "underline" }}
           >
             wis filters
           </button>
@@ -533,7 +529,7 @@ export default function AanvragenContent({
                   <div key={datum}>
                     <div className="flex items-baseline gap-2 mb-1.5">
                       <span style={{ ...micro(), fontSize: 9 }}>{dagKop(rijen[0].aangemaakt)}</span>
-                      <span style={klein(T.ink(0.3))}>{rijen.length}</span>
+                      <span style={klein(T.ink(0.62))}>{rijen.length}</span>
                     </div>
                     <div className="flex flex-col gap-1.5">
                       {rijen.map((a) => (
@@ -746,10 +742,7 @@ function NieuweAanvraag({
             onChange={(v) => zet("autoId", v)}
             options={[
               { value: "", label: "— geen / andere auto —" },
-              ...autos.filter((x) => !x.verkocht).map((x) => ({
-                value: String(x.id),
-                label: `${`${x.merk ?? ""} ${x.model ?? ""}`.trim()}${x.kenteken ? ` · ${x.kenteken}` : ""}`,
-              })),
+              ...autos.filter((x) => !x.verkocht).map(autoOptie),
             ]}
             placeholder="— geen / andere auto —"
             className="px-2.5 py-[7px]"
@@ -1003,7 +996,7 @@ function Detail({
                   {korteLink(a.advertentie_url)}
                 </a>
               ) : (
-                <p style={{ padding: "9px 12px", border: "1px solid transparent", fontFamily: T.inter, fontSize: 13, color: T.ink(0.3) }}>
+                <p style={{ padding: "9px 12px", border: "1px solid transparent", fontFamily: T.inter, fontSize: 13, color: T.ink(0.62) }}>
                   —
                 </p>
               )}
@@ -1086,10 +1079,7 @@ function Detail({
               }}
               options={[
                 { value: "", label: "— geen / andere auto —" },
-                ...autos.map((x) => ({
-                  value: String(x.id),
-                  label: `${`${x.merk ?? ""} ${x.model ?? ""}`.trim()}${x.kenteken ? ` · ${x.kenteken}` : ""}`,
-                })),
+                ...autos.map(autoOptie),
               ]}
               placeholder="— geen / andere auto —"
               className="px-3 py-2"

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
 import { Upload, Download, Loader2, AlertTriangle, ImagePlus, Globe, Undo2, X, FolderOpen, FolderPlus, RefreshCw } from "lucide-react";
 import { useDialoog } from "./Dialoog";
-import Dropdown from "./Dropdown";
+import Dropdown, { autoOptie } from "./Dropdown";
 
 /**
  * Dealerfoto's: zet een gewone autofoto in een witte studio met glanzende vloer.
@@ -675,9 +675,9 @@ export default function DealerFotosContent() {
             options={[
               ...mappen.map((m) => {
                 const a = autos.find((x) => mapVan(x) === m);
-                return { value: m, label: a ? `${m} — ${a.merk} ${a.model}` : m };
+                return a ? { ...autoOptie(a), value: m, sub: m } : { value: m, label: m };
               }),
-              ...voorraadZonderMap.map((a) => ({ value: mapVan(a), label: `+ ${mapVan(a)} — ${a.merk} ${a.model} (nieuwe map)` })),
+              ...voorraadZonderMap.map((a) => ({ ...autoOptie(a), value: mapVan(a), sub: `${mapVan(a)}, nieuwe map` })),
             ]}
           />
         </div>
@@ -711,7 +711,7 @@ export default function DealerFotosContent() {
         >
           <p className="text-[15px] font-bold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
             {map}
-            {auto && <span className="font-normal" style={{ color: "rgba(0,19,55,0.55)" }}> · {auto.merk} {auto.model}</span>}
+            {auto && <span className="font-normal" style={{ color: "rgba(0,19,55,0.62)" }}> · {auto.merk} {auto.model}</span>}
           </p>
           <label className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold cursor-pointer" style={{ ...knop, backgroundColor: "#001337", color: "#ffffff" }}>
             <Upload size={14} /> Foto&apos;s uploaden
@@ -764,7 +764,7 @@ export default function DealerFotosContent() {
       )}
 
       {map && (
-        <p className="text-xs -mt-2 px-1" style={{ color: "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}>
+        <p className="text-xs -mt-2 px-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Alles wordt direct in deze map bewaard — je kunt gerust weggaan, de rest gaat verder als je terugkomt.
           {" Buitenfoto's gaan automatisch de studio in; interieur, boekjes en details worden herkend en alleen bijgesneden naar hetzelfde formaat. Klopt de keuze niet, klik dan onder de foto op \"Toch in studio\" of \"Alleen bijsnijden\"."}
           {auto && " Met ✕ houd je het origineel op de website."}
@@ -785,7 +785,7 @@ export default function DealerFotosContent() {
       {!map || (!laden && items.length === 0) ? (
         <div
           className="flex flex-col items-center justify-center gap-2 py-16 text-center"
-          style={{ border: "1.5px dashed rgba(0,19,55,0.15)", borderRadius: "var(--radius-card, 14px)", color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}
+          style={{ border: "1.5px dashed rgba(0,19,55,0.15)", borderRadius: "var(--radius-card, 14px)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
         >
           <ImagePlus size={28} />
           <p className="text-sm font-semibold" style={{ color: "#001337" }}>
@@ -797,7 +797,7 @@ export default function DealerFotosContent() {
           </p>
         </div>
       ) : laden ? (
-        <div className="flex items-center gap-2 py-10 justify-center text-sm" style={{ color: "rgba(0,19,55,0.5)" }}>
+        <div className="flex items-center gap-2 py-10 justify-center text-sm" style={{ color: "rgba(0,19,55,0.62)" }}>
           <Loader2 size={16} className="animate-spin" /> Map openen…
         </div>
       ) : (
@@ -818,7 +818,7 @@ export default function DealerFotosContent() {
                       <AlertTriangle size={18} /> {i.fout}
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center gap-1 text-xs" style={{ color: "rgba(0,19,55,0.5)" }}>
+                    <div className="flex flex-col items-center gap-1 text-xs" style={{ color: "rgba(0,19,55,0.62)" }}>
                       <Loader2 size={18} className={i.status === "wacht" ? "" : "animate-spin"} />
                       {i.status === "upload" ? "Uploaden…" : i.status === "bezig" ? "Bezig…" : "In de wachtrij"}
                     </div>

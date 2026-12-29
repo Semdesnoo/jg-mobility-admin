@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Check } from "lucide-react";
+import Image from "next/image";
+import { Car, ChevronDown, Check } from "lucide-react";
+import { prijsTekst } from "@/lib/prijs";
 
 /**
  * Afgeronde keuzelijst die een gewone <select> vervangt.
@@ -15,7 +17,43 @@ import { ChevronDown, Check } from "lucide-react";
  * Gedraagt zich als een select: `value` + `onChange(value)`, opties als {value,label}.
  * Sluit bij klik-buiten en Escape, en is toetsenbord-toegankelijk voor de basis.
  */
-export type DropdownOptie = { value: string; label: string };
+export type DropdownOptie = {
+  value: string;
+  label: string;
+  /** Vul je `sub` in, dan wordt het een autoregel: foto, naam, kenmerken en rechts de prijs. */
+  sub?: string;
+  foto?: string;
+  rechts?: string;
+};
+
+/** Foto, naam, kenmerken en prijs van één auto, zodat je ziet welke het is. */
+export function AutoRegel({ foto, label, sub, rechts }: Omit<DropdownOptie, "value">) {
+  return (
+    <span className="flex-1 min-w-0 flex items-center gap-3">
+      <span className="relative flex-shrink-0 overflow-hidden flex items-center justify-center" style={{ width: 54, height: 38, borderRadius: 8, backgroundColor: "#dce4f2" }}>
+        {foto ? <Image src={foto} alt="" fill sizes="54px" className="object-cover" /> : <Car size={16} style={{ color: "#001337", opacity: 0.5 }} />}
+      </span>
+      <span className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+        <span className="flex-1 min-w-0">
+          <span className="block truncate font-semibold">{label}</span>
+          <span className="block truncate text-xs font-normal" style={{ color: "rgba(0,19,55,0.62)" }}>{sub}</span>
+        </span>
+        {rechts && <span className="font-semibold whitespace-nowrap">{rechts}</span>}
+      </span>
+    </span>
+  );
+}
+
+/** Zet een voorraadauto om in een keuze met foto. */
+export function autoOptie(a: { id: number; merk?: string; model?: string; bouwjaar?: number; km?: number; kenteken?: string; prijs?: number; prijsExclBtw?: boolean; fotos?: string[] }): DropdownOptie {
+  return {
+    value: String(a.id),
+    label: `${a.merk ?? ""} ${a.model ?? ""}`.trim(),
+    sub: [a.bouwjaar, a.km ? `${a.km.toLocaleString("nl-NL")} km` : "", a.kenteken].filter(Boolean).join(", ") || "Geen kenmerken ingevuld",
+    foto: a.fotos?.[0],
+    rechts: a.prijs ? prijsTekst(a.prijs, a.prijsExclBtw) : undefined,
+  };
+}
 
 export default function Dropdown({
   value,
@@ -69,19 +107,25 @@ export default function Dropdown({
       <button
         type="button"
         disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={`w-full flex items-center gap-2 text-left text-sm outline-none transition-all disabled:opacity-50 ${className}`}
         style={{ ...basis, paddingRight: 36 }}
       >
-        <span className="flex-1 min-w-0 truncate" style={{ color: gekozen ? "#001337" : "rgba(0,19,55,0.4)" }}>
-          {gekozen?.label ?? placeholder}
-        </span>
+        {gekozen?.sub ? (
+          <AutoRegel {...gekozen} />
+        ) : (
+          <span className="flex-1 min-w-0 truncate" style={{ color: gekozen ? "#001337" : "rgba(0,19,55,0.62)" }}>
+            {gekozen?.label ?? placeholder}
+          </span>
+        )}
         <ChevronDown
           size={15}
           style={{
             position: "absolute",
             right: 12,
-            color: "rgba(0,19,55,0.4)",
+            color: "rgba(0,19,55,0.62)",
             transition: "transform 150ms ease",
             transform: open ? "rotate(180deg)" : "none",
           }}
@@ -89,15 +133,7 @@ export default function Dropdown({
       </button>
 
       {open && (
-        <div
-          className="absolute left-0 right-0 z-40 mt-1.5 max-h-72 overflow-auto jg-scroll p-1"
-          style={{
-            backgroundColor: "#ffffff",
-            border: "1px solid rgba(0,19,55,0.12)",
-            borderRadius: "var(--radius-card, 14px)",
-            boxShadow: "0 12px 32px -8px rgba(0,19,55,0.28)",
-          }}
-        >
+        <div role="listbox" className="jg-lijst jg-scroll absolute left-0 z-40 mt-1.5 max-h-80 overflow-auto" style={{ minWidth: "100%", width: "max-content", maxWidth: "min(420px, calc(100vw - 48px))" }}>
           {options.map((o) => {
             const actief = o.value === value;
             return (
@@ -108,22 +144,11 @@ export default function Dropdown({
                   onChange(o.value);
                   setOpen(false);
                 }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors"
-                style={{
-                  fontFamily: "var(--font-inter)",
-                  color: actief ? "#ffffff" : "#001337",
-                  backgroundColor: actief ? "#1d4ed8" : "transparent",
-                  borderRadius: "var(--radius-control, 10px)",
-                  fontWeight: actief ? 600 : 400,
-                }}
-                onMouseEnter={(e) => {
-                  if (!actief) e.currentTarget.style.backgroundColor = "rgba(29,78,216,0.08)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!actief) e.currentTarget.style.backgroundColor = "transparent";
-                }}
+                role="option"
+                aria-selected={actief}
+                className="jg-optie"
               >
-                <span className="flex-1 min-w-0 truncate">{o.label}</span>
+                {o.sub ? <AutoRegel {...o} /> : <span className="flex-1 min-w-0 truncate">{o.label}</span>}
                 {actief && <Check size={14} style={{ flexShrink: 0 }} />}
               </button>
             );

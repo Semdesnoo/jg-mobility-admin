@@ -329,13 +329,13 @@ export default function ContractenContent() {
   };
 
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       {/* Vaste kop, zelfde vorm als de andere documentpagina's */}
       <header
         className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
         style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
       >
-        <FileSignature size={15} style={{ color: T.ink(0.35), flexShrink: 0 }} />
+        <FileSignature size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />
         <h2
           className="min-w-0 truncate text-[17px] sm:text-[19px]"
           style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}
@@ -343,11 +343,11 @@ export default function ContractenContent() {
           Consignatiecontract
         </h2>
         <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.35))}>
+        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
           De afspraken op papier voor auto&apos;s die je voor een ander verkoopt
         </p>
         <div className="ml-auto flex items-center gap-1.5">
-          <FileText size={12} style={{ color: T.ink(0.3) }} />
+          <FileText size={12} style={{ color: T.ink(0.62) }} />
           <span style={klein()}>{zichtbaar.length} consignatie{zichtbaar.length === 1 ? "" : "s"}</span>
         </div>
       </header>
@@ -415,7 +415,7 @@ export default function ContractenContent() {
                           {c.contract_nr || "Geen contract"}
                         </span>
                       </div>
-                      <p className="text-xs" style={{ color: T.ink(0.45), fontFamily: T.inter }}>
+                      <p className="text-xs" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                         {[c.bouwjaar, c.kenteken?.toUpperCase(), c.km ? `${getal(c.km).toLocaleString("nl-NL")} km` : ""].filter(Boolean).join(" · ") || "—"}
                       </p>
                     </div>
@@ -423,7 +423,7 @@ export default function ContractenContent() {
                       <p className="text-sm font-bold" style={{ fontFamily: T.play, color: T.navy }}>
                         {prijs > 0 ? `€${prijs.toLocaleString("nl-NL")}` : "—"}
                       </p>
-                      <p className="text-[10px]" style={{ color: T.ink(0.35), fontFamily: T.inter }}>
+                      <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                         {feeTekst}
                       </p>
                     </div>
@@ -522,12 +522,12 @@ function ContractDrawer({
               onClick={onClose}
               aria-label="Sluiten"
               className="inline-flex items-center justify-center flex-shrink-0 transition-all hover:opacity-70"
-              style={{ width: 32, height: 32, color: T.ink(0.5), backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}
+              style={{ width: 32, height: 32, color: T.ink(0.62), backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}
             >
               <X size={15} />
             </button>
           </div>
-          <p className="text-[11px] mb-3" style={{ color: T.ink(0.45), fontFamily: T.inter }}>
+          <p className="text-[11px] mb-3" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
             {[c.bouwjaar, c.kenteken?.toUpperCase(), c.km ? `${getal(c.km).toLocaleString("nl-NL")} km` : ""].filter(Boolean).join(" · ") || "—"}
           </p>
           <div className="flex items-center justify-between gap-3">
@@ -545,7 +545,7 @@ function ContractDrawer({
               <p className="text-base font-bold" style={{ fontFamily: T.play, color: T.navy }}>
                 {prijs > 0 ? `€${prijs.toLocaleString("nl-NL")}` : "—"}
               </p>
-              <p className="text-[10px]" style={{ color: T.ink(0.35), fontFamily: T.inter }}>
+              <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                 {getal(c.fee_vast) > 0
                   ? `€ ${getal(c.fee_vast).toLocaleString("nl-NL")} vast`
                   : `${getal(c.fee_percentage) || STANDAARD.fee}% fee`}
@@ -559,7 +559,7 @@ function ContractDrawer({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {/* Links: details + aanvullen voor het contract */}
             <div>
-              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.4), fontFamily: T.inter }}>
+              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                 Details
               </p>
               <table className="w-full text-xs" style={{ fontFamily: T.inter }}>
@@ -578,7 +578,7 @@ function ContractDrawer({
                     .filter(([, w]) => w)
                     .map(([label, waarde]) => (
                       <tr key={label}>
-                        <td className="py-1 pr-3 align-top" style={{ color: T.ink(0.45), width: "100px" }}>{label}</td>
+                        <td className="py-1 pr-3 align-top" style={{ color: T.ink(0.62), width: "100px" }}>{label}</td>
                         <td className="py-1 font-semibold" style={{ color: T.navy }}>{waarde}</td>
                       </tr>
                     ))}
@@ -587,7 +587,7 @@ function ContractDrawer({
 
               {/* Adres, kenteken en VIN horen op het contract maar komen niet
                   altijd mee met de aanmelding — hier vul je ze aan. */}
-              <p className="text-xs font-bold mt-4 mb-2 uppercase tracking-wider" style={{ color: T.ink(0.4), fontFamily: T.inter }}>
+              <p className="text-xs font-bold mt-4 mb-2 uppercase tracking-wider" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                 Aanvullen voor het contract
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -605,7 +605,7 @@ function ContractDrawer({
 
             {/* Rechts: de afspraken en de contractknoppen */}
             <div>
-              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.4), fontFamily: T.inter }}>
+              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                 De afspraken
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">

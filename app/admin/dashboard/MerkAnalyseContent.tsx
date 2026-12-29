@@ -63,7 +63,7 @@ function Kaart({
           <h3 className="text-sm font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>{titel}</h3>
         </div>
         {toelichting && (
-          <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+          <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
             {toelichting}
           </p>
         )}
@@ -134,18 +134,18 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                 },
               ].map((k) => (
                 <div key={k.label} className="p-5" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", boxShadow: "0 1px 3px rgba(0,19,55,0.05)" }}>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     {k.label}
                   </p>
                   <p className="text-4xl font-bold leading-none" style={{ fontFamily: "var(--font-playfair)", color: k.waarde != null ? standtijdKleur(k.waarde) : "rgba(0,19,55,0.25)" }}>
                     {k.waarde != null ? k.waarde : "—"}
                     {k.waarde != null && (
-                      <span className="text-lg font-normal ml-1.5" style={{ color: "rgba(0,19,55,0.4)" }}>
+                      <span className="text-lg font-normal ml-1.5" style={{ color: "rgba(0,19,55,0.62)" }}>
                         {k.waarde === 1 ? "dag" : "dagen"}
                       </span>
                     )}
                   </p>
-                  <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                  <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                     {k.sub}
                   </p>
                 </div>
@@ -159,7 +159,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
               toelichting="Hoeveel auto's er in elke tijdsklasse vallen. Zwaartepunt links betekent snelle omloop; auto's rechts kosten geld zolang ze staan."
             >
               {verdeling.every((b) => b.verkocht === 0 && b.voorraad === 0) ? (
-                <p className="text-sm py-6 text-center" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-sm py-6 text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Nog geen standtijd-data
                 </p>
               ) : (
@@ -169,7 +169,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                       { label: "Verkocht", kleur: "#1d4ed8" },
                       { label: "Nu in voorraad", kleur: "#9ec5f4" },
                     ].map((l) => (
-                      <span key={l.label} className="flex items-center gap-1.5 text-[11px]" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                      <span key={l.label} className="flex items-center gap-1.5 text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         <span style={{ width: 10, height: 10, backgroundColor: l.kleur, display: "inline-block", borderRadius: 2 }} />
                         {l.label}
                       </span>
@@ -203,7 +203,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                             </div>
                           ))}
                         </div>
-                        <p className="text-[11px] font-semibold" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                        <p className="text-[11px] font-semibold" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                           {b.label} dgn
                         </p>
                       </div>
@@ -226,7 +226,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                     <p className="text-[12px] font-semibold" style={{ color: LET_OP, fontFamily: "var(--font-inter)" }}>
                       Nog te weinig verkoopdata voor een merkvergelijking
                     </p>
-                    <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                    <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                       Geen enkel merk heeft al {MIN_VERKOPEN_VOOR_ADVIES} verkochte auto&apos;s met een
                       geregistreerde inkoop- én verkoopdatum. Naarmate je meer auto&apos;s via dit systeem
                       verkoopt, vult deze vergelijking zichzelf.
@@ -256,7 +256,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                         <span className="text-xs sm:text-sm font-bold flex-shrink-0 text-right w-12 sm:w-[70px]" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                           {d} dgn
                         </span>
-                        <span className="text-[11px] flex-shrink-0 text-right w-14 sm:w-[90px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                        <span className="text-[11px] flex-shrink-0 text-right w-14 sm:w-[90px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                           {m.verkochtMetStandtijd} verkocht
                         </span>
                       </div>
@@ -267,8 +267,8 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
 
               {teWeinigData.length > 0 && (
                 <div className="flex items-start gap-2 mt-5 pt-4" style={{ borderTop: "1px solid rgba(0,19,55,0.07)" }}>
-                  <Info size={13} style={{ color: "rgba(0,19,55,0.35)", flexShrink: 0, marginTop: 2 }} />
-                  <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                  <Info size={13} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0, marginTop: 2 }} />
+                  <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                     Buiten beeld wegens te weinig data:{" "}
                     {teWeinigData.map((m) => `${m.merk} (${m.verkochtMetStandtijd})`).join(", ")}.
                     Deze merken verschijnen zodra ze {MIN_VERKOPEN_VOOR_ADVIES} verkopen met inkoop- en
@@ -297,7 +297,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
                             fontWeight: 700,
                             letterSpacing: 1,
                             textTransform: "uppercase",
-                            color: "rgba(0,19,55,0.45)",
+                            color: "rgba(0,19,55,0.62)",
                             textAlign: i === 0 ? "left" : "right",
                             whiteSpace: "nowrap",
                           }}
@@ -335,7 +335,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
               toelichting="De auto's die er nu het langst staan. Hoe langer een auto staat, hoe meer rente en ruimte hij kost — overweeg prijsverlaging of extra promotie."
             >
               {stats.langstInVoorraad.length === 0 ? (
-                <p className="text-sm py-6 text-center" style={{ color: "rgba(0,19,55,0.35)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-sm py-6 text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   Nog geen data
                 </p>
               ) : (
@@ -360,7 +360,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
               )}
             </Kaart>
 
-            <p className="text-[11px] px-1" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
+            <p className="text-[11px] px-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.7 }}>
               Standtijd wordt gemeten vanaf het moment dat een auto in dit systeem is gezet, niet vanaf
               de werkelijke inkoopdatum. Auto&apos;s die al in de voorraad stonden voordat je dit dashboard
               gebruikte, tellen daarom lager uit dan ze in werkelijkheid waren.
@@ -379,7 +379,7 @@ export default function MerkAnalyseContent({ zonderKop = false }: { zonderKop?: 
         <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
           Standtijd &amp; Merken
         </h2>
-        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Hoe lang staat een auto in de showroom, en welke merken lopen het snelst door
         </p>
       </div>

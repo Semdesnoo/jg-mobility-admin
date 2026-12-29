@@ -139,7 +139,7 @@ export default function InruilArchiefTab({
       <div className="flex items-center gap-3 flex-wrap">
         <div className="min-w-0">
           <h3 style={{ fontFamily: T.play, fontWeight: 700, fontSize: 17, color: T.navy }}>Inruilarchief</h3>
-          <p style={body(11.5, T.ink(0.45))}>
+          <p style={body(11.5, T.ink(0.62))}>
             {rijen.length} bewaarde inruil{rijen.length === 1 ? "" : "en"}
             {zoek.trim() && ` — ${gevonden.length} gevonden`} · klik een regel open om alles te zien
           </p>
@@ -168,7 +168,7 @@ export default function InruilArchiefTab({
             style={{ borderBottom: `1px solid ${T.line}`, backgroundColor: "rgba(0,19,55,0.02)" }}
           >
             <span style={{ fontFamily: T.play, fontWeight: 700, fontSize: 15, color: T.navy }}>{g.label}</span>
-            <span style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.45) }}>
+            <span style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.62) }}>
               {g.items.length} inruil{g.items.length === 1 ? "" : "en"}
             </span>
           </div>
@@ -196,7 +196,7 @@ export default function InruilArchiefTab({
                       {zijnAuto}
                       {r.auto_naam ? ` tegen ${r.auto_naam}` : ""}
                     </span>
-                    <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.42) }}>
+                    <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.62) }}>
                       {[
                         r.kenteken ? r.kenteken.toUpperCase() : null,
                         r.bouwjaar || null,
@@ -212,12 +212,12 @@ export default function InruilArchiefTab({
                     <span className="block" style={num(18, uit ? T.amber : T.navy)}>
                       {fmt(Math.abs(r.verschil))}
                     </span>
-                    <span className="block" style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.4) }}>
+                    <span className="block" style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.62) }}>
                       {uit ? "wij betaalden uit" : "klant betaalde bij"}
                     </span>
                   </span>
 
-                  <ChevronRight size={16} style={{ color: T.ink(0.3), flexShrink: 0 }} />
+                  <ChevronRight size={16} style={{ color: T.ink(0.62), flexShrink: 0 }} />
                 </button>
 
                 <button

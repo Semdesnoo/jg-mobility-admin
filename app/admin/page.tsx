@@ -51,18 +51,8 @@ export default function AdminLogin() {
         }}
       >
         <div className="text-center mb-10">
-          <p
-            className="text-[10px] tracking-widest uppercase mb-3"
-            style={{ color: "rgba(255,255,255,0.35)", fontFamily: "var(--font-inter)" }}
-          >
-            Beheer
-          </p>
-          <h1
-            className="text-3xl font-bold text-white"
-            style={{ fontFamily: "var(--font-playfair)" }}
-          >
-            JG Mobility
-          </h1>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-wit.png" alt="JG Mobility" width={132} height={120} style={{ display: "block", margin: "0 auto" }} />
         </div>
 
         <form onSubmit={login} className="flex flex-col gap-4">

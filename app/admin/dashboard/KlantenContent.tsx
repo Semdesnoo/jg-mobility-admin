@@ -20,7 +20,7 @@ type LeegForm = Omit<Klant, "id" | "aangemaakt">;
 const LEEG: LeegForm = { naam: "", email: "", telefoon: "", adres: "", stad: "", notitie: "" };
 
 const S = {
-  label: { color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
+  label: { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" } as React.CSSProperties,
   veld: { border: "1px solid rgba(0,19,55,0.15)", color: "#001337", fontFamily: "var(--font-inter)", backgroundColor: "#fafafa" } as React.CSSProperties,
 };
 
@@ -105,7 +105,7 @@ export default function KlantenContent() {
           <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
             Klantenbeheer
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             {klanten.length} klanten
           </p>
         </div>
@@ -121,7 +121,7 @@ export default function KlantenContent() {
       <div className="p-4 md:p-8">
         {/* Nieuw formulier */}
         {toonNieuw && (
-          <div className="mb-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="mb-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.06)", backgroundColor: "rgba(0,19,55,0.02)" }}>
               <p className="text-[10px] font-bold uppercase tracking-wider" style={S.label}>Nieuwe klant</p>
             </div>
@@ -195,21 +195,21 @@ export default function KlantenContent() {
             <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(0,19,55,0.1)", borderTopColor: "#001337" }} />
           </div>
         ) : klanten.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+          <div className="flex flex-col items-center justify-center py-28" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
             <Users size={40} style={{ color: "rgba(0,19,55,0.1)" }} />
             <p className="text-lg font-bold mt-5 mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Nog geen klanten</p>
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Voeg de eerste klant toe via de knop rechtsboven.</p>
+            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Voeg de eerste klant toe via de knop rechtsboven.</p>
           </div>
         ) : gefilterd.length === 0 ? (
-          <div className="flex items-center justify-center py-16" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
-            <p className="text-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>Geen klanten gevonden voor &quot;{zoek}&quot;</p>
+          <div className="flex items-center justify-center py-16" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
+            <p className="text-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen klanten gevonden voor &quot;{zoek}&quot;</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
             {gefilterd.map((k) => {
               const isOpen = openId === k.id;
               return (
-                <div key={k.id} style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
+                <div key={k.id} style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}>
                   <button
                     onClick={() => setOpenId(isOpen ? null : k.id)}
                     className="w-full flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-4 text-left transition-all hover:bg-gray-50"
@@ -222,14 +222,14 @@ export default function KlantenContent() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold truncate" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>{k.naam}</p>
-                      <p className="text-xs truncate" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                      <p className="text-xs truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                         {[k.email, k.telefoon, k.stad].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    <p className="hidden sm:block text-[10px] flex-shrink-0 mr-2" style={{ color: "rgba(0,19,55,0.3)", fontFamily: "var(--font-inter)" }}>
+                    <p className="hidden sm:block text-[10px] flex-shrink-0 mr-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {new Date(k.aangemaakt).toLocaleDateString("nl-NL")}
                     </p>
-                    {isOpen ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.3)", flexShrink: 0 }} />}
+                    {isOpen ? <ChevronUp size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />}
                   </button>
 
                   {isOpen && (

@@ -556,7 +556,7 @@ export default function InkoopverklaringContent() {
       className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
       style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
     >
-      <Receipt size={15} style={{ color: T.ink(0.35), flexShrink: 0 }} />
+      <Receipt size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />
       <h2
         className="min-w-0 truncate text-[17px] sm:text-[19px]"
         style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}
@@ -564,7 +564,7 @@ export default function InkoopverklaringContent() {
         Inkoopverklaring
       </h2>
       <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-      <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.35))}>
+      <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
         {view === "form"
           ? (gekozen ? `Bewerken: ${gekozen.nummer}` : "Nieuwe verklaring")
           : "Bewijsstuk bij inkoop van een particulier"}
@@ -592,7 +592,7 @@ export default function InkoopverklaringContent() {
   if (view === "lijst") {
     return (
       <>
-      <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+      <div style={{ minHeight: "100%" }}>
         {kop}
         <div className="px-4 md:px-6 xl:px-8 py-4 md:py-6" style={{ maxWidth: 1240, margin: "0 auto" }}>
           {fout && <div className="mb-4"><Foutmelding>{fout}</Foutmelding></div>}
@@ -655,7 +655,7 @@ export default function InkoopverklaringContent() {
             ) : (
               <div className="flex flex-col items-center justify-center py-20" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}` }}>
                 <p className="text-sm font-semibold" style={{ color: T.navy, fontFamily: T.play }}>Niets gevonden</p>
-                <p className="text-xs mt-1" style={{ color: T.ink(0.4), fontFamily: T.inter }}>Probeer een andere zoekterm{tab === "actueel" && aantalArchief > 0 ? " — of kijk in het archief" : ""}.</p>
+                <p className="text-xs mt-1" style={{ color: T.ink(0.62), fontFamily: T.inter }}>Probeer een andere zoekterm{tab === "actueel" && aantalArchief > 0 ? " — of kijk in het archief" : ""}.</p>
               </div>
             )
           ) : (
@@ -693,7 +693,7 @@ export default function InkoopverklaringContent() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs" style={{ color: T.ink(0.45), fontFamily: T.inter }}>
+                        <p className="text-xs" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                           {voertuig}
                           {v.kenteken ? ` · ${v.kenteken.toUpperCase()}` : ""}
                         </p>
@@ -702,7 +702,7 @@ export default function InkoopverklaringContent() {
                         <p className="text-sm font-bold" style={{ fontFamily: T.play, color: T.navy }}>
                           {v.bedrag ? fmt(v.bedrag) : "—"}
                         </p>
-                        <p className="text-[10px]" style={{ color: T.ink(0.35), fontFamily: T.inter }}>
+                        <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                           {v.datum} · {v.betaalwijze === "contant" ? "Contant" : v.betaalwijze === "inruil" ? "Inruil" : "Bank"}
                         </p>
                       </div>
@@ -789,12 +789,12 @@ function VerklaringDrawer({
             <button
               type="button" onClick={onClose} aria-label="Sluiten"
               className="inline-flex items-center justify-center flex-shrink-0 transition-all hover:opacity-70"
-              style={{ width: 32, height: 32, color: T.ink(0.5), backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}
+              style={{ width: 32, height: 32, color: T.ink(0.62), backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}
             >
               <X size={15} />
             </button>
           </div>
-          <p className="text-[11px] mb-3" style={{ color: T.ink(0.45), fontFamily: T.inter }}>
+          <p className="text-[11px] mb-3" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
             {voertuig}{v.kenteken ? ` · ${v.kenteken.toUpperCase()}` : ""}
           </p>
           <div className="flex items-center justify-between gap-3">
@@ -810,7 +810,7 @@ function VerklaringDrawer({
             </div>
             <div className="text-right">
               <p className="text-base font-bold" style={{ fontFamily: T.play, color: T.navy }}>{v.bedrag ? fmt(v.bedrag) : "—"}</p>
-              <p className="text-[10px]" style={{ color: T.ink(0.35), fontFamily: T.inter }}>
+              <p className="text-[10px]" style={{ color: T.ink(0.62), fontFamily: T.inter }}>
                 {v.datum} · {v.betaalwijze === "contant" ? "Contant" : v.betaalwijze === "inruil" ? "Inruil" : "Bank"}
               </p>
             </div>
@@ -820,7 +820,7 @@ function VerklaringDrawer({
         <div className="flex-1 min-h-0 overflow-y-auto jg-scroll px-6 py-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
-              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.4), fontFamily: T.inter }}>Details</p>
+              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.62), fontFamily: T.inter }}>Details</p>
               <table className="w-full text-xs" style={{ fontFamily: T.inter }}>
                 <tbody>
                   {([
@@ -840,7 +840,7 @@ function VerklaringDrawer({
                     .filter(([, w]) => w)
                     .map(([label, waarde]) => (
                       <tr key={label}>
-                        <td className="py-1 pr-3 align-top" style={{ color: T.ink(0.45), width: "110px" }}>{label}</td>
+                        <td className="py-1 pr-3 align-top" style={{ color: T.ink(0.62), width: "110px" }}>{label}</td>
                         <td className="py-1 font-semibold" style={{ color: T.navy }}>{waarde}</td>
                       </tr>
                     ))}
@@ -854,8 +854,8 @@ function VerklaringDrawer({
             </div>
 
             <div>
-              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.4), fontFamily: T.inter }}>Document</p>
-              <p className="text-xs mb-4" style={{ color: T.ink(0.55), fontFamily: T.inter, lineHeight: 1.6 }}>
+              <p className="text-xs font-bold mb-2 uppercase tracking-wider" style={{ color: T.ink(0.62), fontFamily: T.inter }}>Document</p>
+              <p className="text-xs mb-4" style={{ color: T.ink(0.62), fontFamily: T.inter, lineHeight: 1.6 }}>
                 Afdrukken levert twee vellen in één printtaak: een origineel voor de
                 verkoper en een kopie met watermerk voor je eigen administratie. Het
                 bedrag staat er in cijfers én voluit op, met de handtekeningvelden.
@@ -934,7 +934,7 @@ function VerklaringDrawer({
 
   // ── Formulier: nieuwe verklaring of bewerken (apart scherm, zoals "Nieuwe factuur") ──
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       {kop}
       <div className="px-4 md:px-6 xl:px-8 py-4 md:py-6" style={{ maxWidth: 920, margin: "0 auto" }}>
         <div className="flex flex-col gap-4">
@@ -942,7 +942,7 @@ function VerklaringDrawer({
 
           <Panel
             title={gekozen ? `Verklaring ${gekozen.nummer}` : "Nieuwe inkoopverklaring"}
-            icon={<Receipt size={13} style={{ color: T.ink(0.35) }} />}
+            icon={<Receipt size={13} style={{ color: T.ink(0.62) }} />}
             meta={gekozen ? undefined : "nog niet bewaard"}
             actions={
               <div className="flex items-center gap-2">

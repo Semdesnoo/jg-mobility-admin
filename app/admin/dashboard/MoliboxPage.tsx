@@ -14,7 +14,7 @@ export default function MoliboxPage() {
         <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
           Molibox
         </h2>
-        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+        <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
           Open het Molibox-platform
         </p>
       </div>
@@ -22,7 +22,7 @@ export default function MoliboxPage() {
       <div className="p-4 md:p-8">
         <div
           className="flex flex-col items-center justify-center text-center py-12 px-5 sm:py-16 sm:px-6"
-          style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}
+          style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)" }}
         >
           <div
             className="flex items-center justify-center mb-5"
@@ -33,7 +33,7 @@ export default function MoliboxPage() {
           <h3 className="text-xl sm:text-2xl font-bold mb-2" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
             Molibox
           </h3>
-          <p className="text-sm mb-7 max-w-md" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-sm mb-7 max-w-md" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Beheer je advertenties, berichten en platformreacties in het Molibox-ledenportaal.
             Klik op de knop om in te loggen.
           </p>
@@ -46,7 +46,7 @@ export default function MoliboxPage() {
           >
             Open Molibox <ExternalLink size={15} />
           </a>
-          <p className="text-[11px] mt-4" style={{ color: "rgba(0,19,55,0.3)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-[11px] mt-4" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             members.mobilox.nl — opent in een nieuw tabblad
           </p>
         </div>

@@ -5,8 +5,7 @@
  *
  * Alle vier de tabbladen (Taxatietool, Marktoverzicht, Prestaties, Dossiers) bouwen
  * uitsluitend met deze primitieven, zodat ze als één instrument aanvoelen.
- * Stijl: redactioneel/navy — Playfair voor cijfers, Inter voor UI, hairlines,
- * rechte hoeken, uppercase microlabels.
+ * Stijl: navy op licht, Inter voor alles, ronde kaarten en rustige labels.
  */
 
 import type { CSSProperties, ReactNode } from "react";
@@ -46,12 +45,10 @@ export const num = (size: number, color: string = T.navy, weight = 700): CSSProp
   letterSpacing: "-0.01em",
 });
 
-export const micro = (color: string = T.ink(0.4)): CSSProperties => ({
+export const micro = (color: string = T.ink(0.62)): CSSProperties => ({
   fontFamily: T.inter,
-  fontSize: 9,
-  fontWeight: 700,
-  letterSpacing: "0.14em",
-  textTransform: "uppercase",
+  fontSize: 11.5,
+  fontWeight: 600,
   color,
 });
 
@@ -72,9 +69,9 @@ export const body = (size = 12.5, color: string = T.ink(0.65)): CSSProperties =>
  * ook al klopte elke regel op zichzelf. Alles wat toelicht gaat nu door deze helper,
  * zodat het oog de regels als één soort herkent.
  */
-export const klein = (color: string = T.ink(0.42)): CSSProperties => ({
+export const klein = (color: string = T.ink(0.62)): CSSProperties => ({
   fontFamily: T.inter,
-  fontSize: 10.5,
+  fontSize: 12,
   lineHeight: 1.5,
   color,
 });
@@ -169,7 +166,7 @@ export function SectionRule({ label, right }: { label: string; right?: ReactNode
       <span style={{ ...micro(), letterSpacing: "0.18em", flexShrink: 0 }}>{label}</span>
       <span className="flex-1 h-px" style={{ backgroundColor: T.line2 }} />
       {right && (
-        <span className="flex-shrink-0" style={{ fontFamily: T.inter, fontSize: 10, color: T.ink(0.4) }}>
+        <span className="flex-shrink-0" style={{ fontFamily: T.inter, fontSize: 10, color: T.ink(0.62) }}>
           {right}
         </span>
       )}
@@ -350,7 +347,7 @@ export function Field({
         {suffix && (
           <span
             className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.35) }}
+            style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.62) }}
           >
             {suffix}
           </span>
@@ -502,7 +499,7 @@ export function Empty({
         {title}
       </p>
       {tekst && (
-        <p className="max-w-md" style={body(12.5, T.ink(0.42))}>
+        <p className="max-w-md" style={body(12.5, T.ink(0.62))}>
           {tekst}
         </p>
       )}
@@ -621,7 +618,7 @@ export const rijStijl = (i: number): CSSProperties => ({
 export function PanelVoet({ children }: { children: ReactNode }) {
   return (
     <div className="px-4 md:px-5 py-2.5" style={{ borderTop: `1px solid ${T.line}`, backgroundColor: "rgba(0,19,55,0.015)" }}>
-      <p style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.42), lineHeight: 1.6 }}>{children}</p>
+      <p style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.62), lineHeight: 1.6 }}>{children}</p>
     </div>
   );
 }

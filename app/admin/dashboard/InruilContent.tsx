@@ -701,13 +701,13 @@ export default function InruilContent({
   const uitkomstKleur = som.richting === "uit" ? T.amber : T.groen;
 
   return (
-    <div style={{ backgroundColor: T.wash, minHeight: "100%" }}>
+    <div style={{ minHeight: "100%" }}>
       {/* ── Kop: de uitkomst blijft in beeld, ook als je naar beneden scrolt ── */}
       <header
         className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8"
         style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}
       >
-        <ArrowLeftRight size={15} style={{ color: T.ink(0.35), flexShrink: 0 }} />
+        <ArrowLeftRight size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />
         <h2
           className="min-w-0 truncate text-[17px] sm:text-[19px]"
           style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}
@@ -715,12 +715,12 @@ export default function InruilContent({
           Inruil
         </h2>
         <span className="hidden md:block flex-shrink-0" style={{ width: 1, height: 16, backgroundColor: T.line2 }} />
-        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.35))}>
+        <p className="hidden md:block min-w-0 truncate" style={micro(T.ink(0.62))}>
           Zijn auto tegen onze auto
         </p>
 
         <div className="ml-auto flex flex-col items-end justify-center flex-shrink-0">
-          <span style={{ ...micro(T.ink(0.32)), fontSize: 8.5 }}>{somRond ? uitkomstLabel : "Uitkomst"}</span>
+          <span style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>{somRond ? uitkomstLabel : "Uitkomst"}</span>
           <span style={num(17, somRond ? uitkomstKleur : T.ink(0.25))}>
             {somRond ? fmt(som.bedrag) : "—"}
           </span>
@@ -781,7 +781,7 @@ export default function InruilContent({
           {/* ══ 1 · De auto van de klant ══════════════════════════ */}
           <Panel
             title="1 · De auto van de klant"
-            icon={<Car size={13} style={{ color: T.ink(0.35) }} />}
+            icon={<Car size={13} style={{ color: T.ink(0.62) }} />}
             meta={rdw ? "Gevonden" : undefined}
           >
             <div className="relative">
@@ -937,7 +937,7 @@ export default function InruilContent({
                       style={{ borderTop: `1px solid ${T.line}` }}
                       title="Klik om te verwijderen"
                     >
-                      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.55) }}>{p.label}</span>
+                      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{p.label}</span>
                       <span style={{ fontFamily: T.inter, fontSize: 11.5, fontWeight: 600, color: T.navy }}>
                         {fmt(p.bedrag)}
                       </span>
@@ -1024,7 +1024,7 @@ export default function InruilContent({
                     setVerkoopTekst("");
                   }}
                   className="mt-1.5 inline-flex items-center gap-1.5 transition-all hover:opacity-60"
-                  style={klein(T.ink(0.5))}
+                  style={klein(T.ink(0.62))}
                 >
                   <RotateCcw size={10} /> Terug naar de taxatie van {fmt(getaxeerdeVerkoop)}
                 </button>
@@ -1078,7 +1078,7 @@ export default function InruilContent({
                     setBodTekst("");
                   }}
                   className="mt-1.5 inline-flex items-center gap-1.5 transition-all hover:opacity-60"
-                  style={klein(T.ink(0.5))}
+                  style={klein(T.ink(0.62))}
                 >
                   <RotateCcw size={10} /> Terug naar het advies van {fmt(advies)}
                 </button>
@@ -1101,12 +1101,12 @@ export default function InruilContent({
           {/* ══ 2 · Onze auto ═════════════════════════════════════ */}
           <Panel
             title="2 · Onze auto"
-            icon={<Tag size={13} style={{ color: T.ink(0.35) }} />}
+            icon={<Tag size={13} style={{ color: T.ink(0.62) }} />}
             meta={gekozen ? undefined : `${beschikbaar.length} in voorraad`}
           >
             {autos.length > 6 && (
               <div className="mb-3 relative">
-                <Search size={14} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: T.ink(0.3), pointerEvents: "none" }} />
+                <Search size={14} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: T.ink(0.62), pointerEvents: "none" }} />
                 <input
                   type="text"
                   value={zoek}
@@ -1240,7 +1240,7 @@ export default function InruilContent({
                   setPrijsTekst("");
                 }}
                 className="mt-3 inline-flex items-center gap-1.5 transition-all hover:opacity-60"
-                style={klein(T.ink(0.5))}
+                style={klein(T.ink(0.62))}
               >
                 <RotateCcw size={10} /> Andere auto kiezen
               </button>
@@ -1432,7 +1432,7 @@ export default function InruilContent({
         <div className="mt-4">
           <Panel
             title="4 · Wat de klant maximaal bijbetaalt"
-            icon={<Wallet size={13} style={{ color: T.ink(0.35) }} />}
+            icon={<Wallet size={13} style={{ color: T.ink(0.62) }} />}
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
               {/* Zijn grens */}

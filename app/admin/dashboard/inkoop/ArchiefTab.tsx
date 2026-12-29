@@ -137,7 +137,7 @@ export default function ArchiefTab() {
       <div className="flex flex-col items-center justify-center text-center py-20" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-card, 14px)" }}>
         <Archive size={30} style={{ color: T.ink(0.15) }} />
         <p className="mt-3" style={{ fontFamily: T.play, fontWeight: 700, fontSize: 16, color: T.navy }}>Nog geen analyses bewaard</p>
-        <p className="mt-1.5 max-w-md" style={body(12, T.ink(0.45))}>
+        <p className="mt-1.5 max-w-md" style={body(12, T.ink(0.62))}>
           Zowel een taxatie (&ldquo;Analyseer markt&rdquo;) als een marktanalyse (&ldquo;Analyseer markt nu&rdquo;) wordt hier automatisch bewaard — geordend per kwartaal.
         </p>
       </div>
@@ -147,10 +147,10 @@ export default function ArchiefTab() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-2.5">
-        <History size={16} style={{ color: T.ink(0.4) }} />
+        <History size={16} style={{ color: T.ink(0.62) }} />
         <div>
           <h3 style={{ fontFamily: T.play, fontWeight: 700, fontSize: 17, color: T.navy }}>Analyse-archief</h3>
-          <p style={body(11.5, T.ink(0.45))}>
+          <p style={body(11.5, T.ink(0.62))}>
             {items.length} bewaarde analyse{items.length === 1 ? "" : "s"} — taxaties én marktanalyses, automatisch per kwartaal
           </p>
         </div>
@@ -164,7 +164,7 @@ export default function ArchiefTab() {
             {/* Kwartaalkop */}
             <div className="px-4 md:px-5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderBottom: `1px solid ${T.line}`, backgroundColor: "rgba(0,19,55,0.02)" }}>
               <span style={{ fontFamily: T.play, fontWeight: 700, fontSize: 15, color: T.navy }}>{g.label}</span>
-              <span style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.45) }}>
+              <span style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.62) }}>
                 {[aantalTax ? `${aantalTax} taxatie${aantalTax === 1 ? "" : "s"}` : null, aantalMarkt ? `${aantalMarkt} marktanalyse${aantalMarkt === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")}
               </span>
             </div>
@@ -176,7 +176,7 @@ export default function ArchiefTab() {
                   {/* ── Regel ── */}
                   <div className="px-4 md:px-5 py-3 flex items-center gap-3 sm:gap-4 flex-wrap">
                     <button type="button" onClick={() => toggle(it.id)} className="flex items-center gap-3 min-w-0 flex-1 text-left transition-all hover:opacity-70">
-                      {isOpen ? <ChevronDown size={15} style={{ color: T.ink(0.4), flexShrink: 0 }} /> : <ChevronRight size={15} style={{ color: T.ink(0.4), flexShrink: 0 }} />}
+                      {isOpen ? <ChevronDown size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} /> : <ChevronRight size={15} style={{ color: T.ink(0.62), flexShrink: 0 }} />}
                       <span className="flex items-center justify-center flex-shrink-0" style={{ width: 26, height: 26, backgroundColor: it.soort === "taxatie" ? "rgba(0,19,55,0.06)" : T.tintBlauw }}>
                         {it.soort === "taxatie" ? <Search size={13} style={{ color: T.navy }} /> : <Globe size={13} style={{ color: T.blauw }} />}
                       </span>
@@ -186,7 +186,7 @@ export default function ArchiefTab() {
                             ? [it.merk, it.model].filter(Boolean).join(" ") || "Onbekend voertuig"
                             : it.type === "zoek" ? `Marktanalyse: ${it.zoekterm || "zoekopdracht"}` : "Marktpuls Nederland"}
                         </span>
-                        <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.42) }}>
+                        <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 11, color: T.ink(0.62) }}>
                           {it.soort === "taxatie"
                             ? [it.kenteken && it.kenteken.toUpperCase(), it.bouwjaar || null, it.km ? fmtKm(it.km) : null, datumTijd(it.aangemaakt)].filter(Boolean).join(" · ")
                             : ["Marktoverzicht", datumTijd(it.aangemaakt)].filter(Boolean).join(" · ")}
@@ -203,14 +203,14 @@ export default function ArchiefTab() {
                         )}
                         <span className="text-right flex-shrink-0" style={{ minWidth: 110 }}>
                           <span className="block" style={num(18)}>{fmt(it.max_inkoop)}</span>
-                          <span className="block" style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.4) }}>max. inkoop</span>
+                          <span className="block" style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.62) }}>max. inkoop</span>
                         </span>
                       </>
                     ) : (
                       <span className="flex items-center gap-1.5 px-2.5 py-1 flex-shrink-0" style={{ backgroundColor: "rgba(0,19,55,0.03)", border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}>
                         <Flame size={12} style={{ color: tempKleur(it.markt_temperatuur) }} />
                         <span style={{ fontFamily: T.play, fontWeight: 700, fontSize: 14, color: tempKleur(it.markt_temperatuur), fontVariantNumeric: "tabular-nums" }}>{it.markt_temperatuur}</span>
-                        <span style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.4) }}>/10 temp.</span>
+                        <span style={{ fontFamily: T.inter, fontSize: 9.5, color: T.ink(0.62) }}>/10 temp.</span>
                       </span>
                     )}
 
@@ -259,7 +259,7 @@ function TaxatieDetail({ r }: { r: TaxatieRij }) {
           { l: "Gebaseerd op", v: ber?.live == null ? "—" : ber.live ? "live advertenties" : "modelkennis" },
         ].map((c) => (
           <div key={c.l} className="px-3 py-2" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}>
-            <p style={{ ...micro(T.ink(0.4)), fontSize: 8.5 }}>{c.l}</p>
+            <p style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>{c.l}</p>
             <p className="mt-1" style={{ fontFamily: T.inter, fontWeight: 700, fontSize: 12.5, color: T.navy }}>{c.v}</p>
           </div>
         ))}
@@ -272,7 +272,7 @@ function TaxatieDetail({ r }: { r: TaxatieRij }) {
       )}
       {Array.isArray(markt?.vergelijkbare) && markt!.vergelijkbare!.length > 0 && (
         <div className="mt-3">
-          <p style={{ ...micro(T.ink(0.4)), fontSize: 8.5 }} className="mb-1.5">Vergelijkbaar aanbod dat toen gevonden werd</p>
+          <p style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }} className="mb-1.5">Vergelijkbaar aanbod dat toen gevonden werd</p>
           <div className="flex flex-col gap-1">
             {markt!.vergelijkbare!.slice(0, 6).map((v, i) => (
               <div key={i} className="flex items-center justify-between gap-3 px-3 py-1.5" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}>
@@ -310,7 +310,7 @@ function MarktDetail({ r }: { r: MarktRij }) {
     <div className="pt-3 flex flex-col gap-3">
       {samenvatting && (
         <div className="px-3.5 py-2.5" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}>
-          <p style={{ ...micro(T.ink(0.4)), fontSize: 8.5 }}>Samenvatting · markttemperatuur {r.markt_temperatuur}/10</p>
+          <p style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }}>Samenvatting · markttemperatuur {r.markt_temperatuur}/10</p>
           <p className="mt-1" style={body(12, T.ink(0.7))}>{samenvatting}</p>
         </div>
       )}
@@ -323,7 +323,7 @@ function MarktDetail({ r }: { r: MarktRij }) {
               <div key={i} className="flex items-center justify-between gap-3 px-3 py-1.5" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-control, 10px)" }}>
                 <span className="min-w-0">
                   <span className="block truncate" style={{ fontFamily: T.inter, fontWeight: 700, fontSize: 11.5, color: T.navy }}>{[h.merk, h.model].filter(Boolean).join(" ")}</span>
-                  <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 10, color: T.ink(0.42) }}>{[h.segment, h.advies].filter(Boolean).join(" · ")}</span>
+                  <span className="block truncate" style={{ fontFamily: T.inter, fontSize: 10, color: T.ink(0.62) }}>{[h.segment, h.advies].filter(Boolean).join(" · ")}</span>
                 </span>
                 {h.gem_prijs > 0 && <span className="flex-shrink-0" style={num(12)}>{fmt(h.gem_prijs)}</span>}
               </div>
@@ -349,11 +349,11 @@ function MarktDetail({ r }: { r: MarktRij }) {
 
       {Array.isArray(o?.inzichten) && o!.inzichten.length > 0 && (
         <div>
-          <p style={{ ...micro(T.ink(0.4)), fontSize: 8.5 }} className="mb-1.5">Marktinzichten</p>
+          <p style={{ ...micro(T.ink(0.62)), fontSize: 8.5 }} className="mb-1.5">Marktinzichten</p>
           <ul className="flex flex-col gap-1">
             {o!.inzichten.slice(0, 8).map((z, i) => (
               <li key={i} className="flex gap-2" style={body(11.5, T.ink(0.6))}>
-                <span style={{ color: T.ink(0.3) }}>•</span>
+                <span style={{ color: T.ink(0.62) }}>•</span>
                 <span className="min-w-0">{z}</span>
               </li>
             ))}

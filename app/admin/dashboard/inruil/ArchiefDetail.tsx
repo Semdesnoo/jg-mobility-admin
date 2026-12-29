@@ -48,7 +48,7 @@ function datumTijd(iso: string): string {
 function Regel({ label, waarde, sterk }: { label: string; waarde: string; sterk?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5" style={{ borderTop: `1px solid ${T.line}` }}>
-      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.5) }}>{label}</span>
+      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{label}</span>
       <span
         style={{
           fontFamily: sterk ? T.play : T.inter,
@@ -310,7 +310,7 @@ export default function ArchiefDetail({
 
       {/* ── De twee auto's ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Panel title="De auto van de klant" icon={<Car size={13} style={{ color: T.ink(0.35) }} />}>
+        <Panel title="De auto van de klant" icon={<Car size={13} style={{ color: T.ink(0.62) }} />}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Klant" hint="Naam of telefoonnummer">
               <input
@@ -439,7 +439,7 @@ export default function ArchiefDetail({
           )}
         </Panel>
 
-        <Panel title="Onze auto" icon={<Tag size={13} style={{ color: T.ink(0.35) }} />}>
+        <Panel title="Onze auto" icon={<Tag size={13} style={{ color: T.ink(0.62) }} />}>
           <p className="mb-3" style={{ fontFamily: T.play, fontSize: 16, fontWeight: 700, color: T.navy }}>
             {rij.auto_naam || "Losse vraagprijs"}
           </p>
@@ -496,7 +496,7 @@ export default function ArchiefDetail({
       </div>
 
       {/* ── Zijn maximum ── */}
-      <Panel title="Wat de klant maximaal bijbetaalt" icon={<Wallet size={13} style={{ color: T.ink(0.35) }} />}>
+      <Panel title="Wat de klant maximaal bijbetaalt" icon={<Wallet size={13} style={{ color: T.ink(0.62) }} />}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
           <div className="lg:col-span-4">
             <Field

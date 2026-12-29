@@ -277,7 +277,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
             {/* Y-as */}
             <div
               className="hidden sm:flex flex-col justify-between flex-shrink-0"
-              style={{ minHeight: GRAFIEK_H, ...micro(T.ink(0.3)) }}
+              style={{ minHeight: GRAFIEK_H, ...micro(T.ink(0.62)) }}
             >
               <span>{fmtGetal(maxMaand)}</span>
               <span>{fmtGetal(Math.round(maxMaand / 2))}</span>
@@ -306,7 +306,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
                     <p style={{ fontFamily: T.play, fontSize: 14, fontWeight: 700, color: T.navy }}>
                       Nog geen verkoopdata met datum
                     </p>
-                    <p className="mt-1" style={body(11.5, T.ink(0.4))}>
+                    <p className="mt-1" style={body(11.5, T.ink(0.62))}>
                       Zet auto&apos;s op &apos;Verkocht&apos; in de voorraad — daarna vult deze grafiek zich
                       vanzelf met aantallen en omzet per maand.
                     </p>
@@ -399,7 +399,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
               <p style={{ fontFamily: T.play, fontSize: 15, fontWeight: 700, color: T.navy }}>
                 Nog geen marges berekend
               </p>
-              <p className="mt-1.5" style={body(12, T.ink(0.45))}>
+              <p className="mt-1.5" style={body(12, T.ink(0.62))}>
                 Een marge ontstaat zodra een inkoopdossier zowel een ingevulde inkoopprijs als een
                 verkoopprijs heeft. Vul die twee velden in bij een dossier en dit paneel toont
                 automatisch de beste en de zwakste dossiers, met de gemiddelde nettomarge erboven.
@@ -441,7 +441,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
               <p style={{ fontFamily: T.play, fontSize: 15, fontWeight: 700, color: T.navy }}>
                 Nog geen merkdata
               </p>
-              <p className="mt-1.5" style={body(12, T.ink(0.45))}>
+              <p className="mt-1.5" style={body(12, T.ink(0.62))}>
                 Zodra er auto&apos;s in de voorraad staan, rekent dit paneel per merk uit hoeveel er
                 verkocht zijn, hoeveel er nog staan en welk deel van de instroom daadwerkelijk
                 doorverkocht wordt. Zo zie je in één oogopslag welke merken jouw geld verdienen.
@@ -566,7 +566,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
           <SectionRule label="Per brandstof" right={`${brandstof_stats.length} soorten`} />
           <div className="mt-3 mb-5 flex flex-col">
             {brandstof_stats.length === 0 ? (
-              <p style={body(12, T.ink(0.45))}>
+              <p style={body(12, T.ink(0.62))}>
                 Nog geen brandstofverdeling. Zodra auto&apos;s een brandstoftype hebben, zie je hier
                 per soort hoeveel er verkocht is en hoeveel er nog staat.
               </p>
@@ -578,7 +578,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
                       {b.brandstof}
                     </span>
                     <span className="flex items-baseline gap-2 flex-shrink-0">
-                      <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.4) }}>
+                      <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.62) }}>
                         {b.verkocht}v · {b.beschikbaar}b · {b.totaal} totaal
                       </span>
                       <span style={cijferStijl(13, pctKleurZacht(b.verkoopPercentage))}>{b.verkoopPercentage}%</span>
@@ -599,7 +599,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
           <SectionRule label="Per prijssegment" right={`${segment_stats.length} segmenten`} />
           <div className="mt-3 flex flex-col">
             {segment_stats.length === 0 ? (
-              <p style={body(12, T.ink(0.45))}>
+              <p style={body(12, T.ink(0.62))}>
                 Nog geen segmentverdeling. Auto&apos;s worden automatisch in prijsklassen ingedeeld
                 zodra ze een vraagprijs hebben.
               </p>
@@ -611,7 +611,7 @@ export default function PrestatiesTab({ data }: { data: PrestatiesData | null })
                       {s.label}
                     </span>
                     <span className="flex items-baseline gap-2 flex-shrink-0">
-                      <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.4) }}>
+                      <span style={{ fontFamily: T.inter, fontSize: 10.5, color: T.ink(0.62) }}>
                         {s.verkocht}v · {s.beschikbaar}b · {s.totaal} totaal
                       </span>
                       <span style={cijferStijl(13, pctKleurZacht(s.verkoopPercentage))}>{s.verkoopPercentage}%</span>

@@ -49,7 +49,7 @@ const veldStijl: React.CSSProperties = {
   border: "1px solid rgba(0,19,55,0.15)", color: "#001337",
   fontFamily: "var(--font-inter)", backgroundColor: "#fafafa",
 };
-const labelStijl: React.CSSProperties = { color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" };
+const labelStijl: React.CSSProperties = { color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" };
 
 export default function InkoopFacturenContent() {
   const { vraag } = useDialoog();
@@ -385,7 +385,7 @@ export default function InkoopFacturenContent() {
       <div className="px-4 md:px-8 py-4 md:py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sticky top-0 z-10" style={{ backgroundColor: "#ffffff", borderBottom: "1px solid rgba(0,19,55,0.08)", borderRadius: "var(--radius-card, 14px)" }}>
         <div>
           <h2 className="text-xl font-bold" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Inkoopfacturen</h2>
-          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+          <p className="text-xs mt-0.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
             Wat jij nog moet betalen — handmatig invoeren of laten uitlezen
           </p>
         </div>
@@ -465,7 +465,7 @@ export default function InkoopFacturenContent() {
               <div key={c.label} className="px-5 py-4">
                 <p className="text-[10px] font-semibold uppercase tracking-wider mb-1.5" style={labelStijl}>{c.label}</p>
                 <p className="text-2xl font-bold leading-none" style={{ fontFamily: "var(--font-playfair)", color: c.kleur }}>{c.waarde}</p>
-                <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>{c.sub}</p>
+                <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>{c.sub}</p>
               </div>
             ))}
           </div>
@@ -501,14 +501,14 @@ export default function InkoopFacturenContent() {
               ))}
 
               {scanUitslag.klaar && (
-                <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                   De hele mailbox is nagelopen. Al eerder bekeken mails worden onthouden, dus een
                   volgende scan kijkt alleen naar nieuwe binnengekomen post.
                 </p>
               )}
 
               {(scanUitslag.overgeslagen ?? []).length > 0 && (
-                <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
+                <p className="text-[11px] mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.6 }}>
                   Overgeslagen: {(scanUitslag.overgeslagen ?? []).map((o) => `${o.onderwerp || "zonder onderwerp"} (${o.reden})`).join(" · ")}
                 </p>
               )}
@@ -570,7 +570,7 @@ export default function InkoopFacturenContent() {
                   <p className="text-[12px] font-semibold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                     Sleep een factuur hierheen of klik om te kiezen
                   </p>
-                  <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                  <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                     PDF of foto · optioneel — je kunt de velden ook zelf invullen
                   </p>
                 </div>
@@ -581,7 +581,7 @@ export default function InkoopFacturenContent() {
                     <p className="text-[12px] font-bold truncate" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
                       {bestand.name}
                     </p>
-                    <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {(bestand.size / 1024).toFixed(0)} kB · geïmporteerd
                     </p>
                   </div>
@@ -597,7 +597,7 @@ export default function InkoopFacturenContent() {
                   <button
                     onClick={() => { setBestand(null); if (bestandRef.current) bestandRef.current.value = ""; }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold transition-all hover:opacity-70"
-                    style={{ border: "1px solid rgba(0,19,55,0.12)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}
+                    style={{ border: "1px solid rgba(0,19,55,0.12)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                   >
                     <Trash2 size={12} />
                     Verwijder
@@ -670,7 +670,7 @@ export default function InkoopFacturenContent() {
               <button
                 onClick={() => { setToonForm(false); setOnzeker([]); }}
                 className="px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-70"
-                style={{ border: "1px solid rgba(0,19,55,0.12)", color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}
+                style={{ border: "1px solid rgba(0,19,55,0.12)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
               >
                 Annuleren
               </button>
@@ -718,7 +718,7 @@ export default function InkoopFacturenContent() {
             <div className="flex flex-col items-center justify-center py-16" style={{ borderRadius: "var(--radius-card, 14px)" }}>
               <Wallet size={28} style={{ color: "rgba(0,19,55,0.12)" }} />
               <p className="text-sm font-bold mt-3" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>Nog geen inkoopfacturen</p>
-              <p className="text-[11px] mt-1 text-center max-w-sm" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)", lineHeight: 1.65 }}>
+              <p className="text-[11px] mt-1 text-center max-w-sm" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", lineHeight: 1.65 }}>
                 Voeg er handmatig één toe, of upload een PDF of foto en laat de bedragen uitlezen.
               </p>
             </div>
@@ -750,7 +750,7 @@ export default function InkoopFacturenContent() {
                     {allesAan && <Check size={12} style={{ color: "#ffffff" }} strokeWidth={3} />}
                   </button>
                   {selectie.size === 0 ? (
-                    <span className="text-[11px]" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                    <span className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       Selecteer facturen om ze in één keer op betaald te zetten
                     </span>
                   ) : (
@@ -781,7 +781,7 @@ export default function InkoopFacturenContent() {
                           type="button"
                           onClick={() => setSelectie(new Set())}
                           className="text-[11px] transition-all hover:opacity-70"
-                          style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}
+                          style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
                         >
                           wissen
                         </button>
@@ -820,7 +820,7 @@ export default function InkoopFacturenContent() {
                       {f.bron === "ai" && <Sparkles size={11} style={{ color: "#1d4ed8" }} />}
                       {f.bron === "email" && <Mail size={11} style={{ color: "#1d4ed8" }} />}
                     </p>
-                    <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[11px] truncate" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {[f.factuurnummer, f.categorie, f.omschrijving, f.datum && `datum ${f.datum}`, f.vervaldatum && `vervalt ${f.vervaldatum}`]
                         .filter(Boolean).join(" · ")}
                     </p>
@@ -851,7 +851,7 @@ export default function InkoopFacturenContent() {
                     <p className="text-base font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)", fontVariantNumeric: "tabular-nums" }}>
                       {euro(f.bedrag_incl)}
                     </p>
-                    <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}>
+                    <p className="text-[10px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                       {f.btw_bedrag > 0 ? `${euro(f.btw_bedrag)} btw (${f.btw_tarief}%)` : "geen btw"}
                     </p>
                   </div>
@@ -911,7 +911,7 @@ export default function InkoopFacturenContent() {
                         const st = bijlageState[f.id];
                         if (!st || st.status === "laden") {
                           return (
-                            <p className="text-[11px] flex items-center gap-2" style={{ color: "rgba(0,19,55,0.5)", fontFamily: "var(--font-inter)" }}>
+                            <p className="text-[11px] flex items-center gap-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
                               <span className="inline-block w-3 h-3 rounded-full border border-current border-t-transparent animate-spin" />
                               Bijlagen laden…
                             </p>
@@ -921,7 +921,7 @@ export default function InkoopFacturenContent() {
                           return <p className="text-[11px]" style={{ color: ROOD, fontFamily: "var(--font-inter)" }}>Kon de bijlagen niet ophalen — is Gmail nog gekoppeld?</p>;
                         }
                         if (st.status === "leeg") {
-                          return <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.45)", fontFamily: "var(--font-inter)" }}>Geen bijlage in deze e-mail — de factuur stond vermoedelijk in de tekst van de mail zelf.</p>;
+                          return <p className="text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Geen bijlage in deze e-mail — de factuur stond vermoedelijk in de tekst van de mail zelf.</p>;
                         }
                         return (
                           <div className="flex flex-col gap-1.5">
@@ -936,7 +936,7 @@ export default function InkoopFacturenContent() {
                               >
                                 <FileText size={13} style={{ flexShrink: 0 }} />
                                 <span className="truncate">{b.filename}</span>
-                                {b.size > 0 && <span style={{ color: "rgba(0,19,55,0.4)" }}>· {(b.size / 1024).toFixed(0)} kB</span>}
+                                {b.size > 0 && <span style={{ color: "rgba(0,19,55,0.62)" }}>· {(b.size / 1024).toFixed(0)} kB</span>}
                               </a>
                             ))}
                           </div>
