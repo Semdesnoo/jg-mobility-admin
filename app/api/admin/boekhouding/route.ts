@@ -126,14 +126,10 @@ export async function GET() {
     return { inkoop: treffers[0].inkoop, kosten: treffers[0].kosten, afgeleid: true };
   }
 
-  // Zonder betrouwbare inkoopprijs klopt de winst niet; op naam gevonden koppelingen wil
-  // je kunnen nalopen voor je de aangifte indient.
-  const zonderInkoop: Herstelpunt[] = [];
+  // Op naam gevonden koppelingen wil je kunnen nalopen voor je de aangifte indient.
   const afgeleideKoppelingen: Herstelpunt[] = [];
   for (const f of definitieveFacturen) {
-    const gevonden = zoekInkoop(f);
-    if (!gevonden || gevonden.inkoop <= 0) zonderInkoop.push(zoekDoel(f));
-    else if (gevonden.afgeleid) afgeleideKoppelingen.push(zoekDoel(f));
+    if (zoekInkoop(f)?.afgeleid) afgeleideKoppelingen.push(zoekDoel(f));
   }
 
   // ── Debiteuren: wat staat er nog open ──
@@ -251,9 +247,6 @@ export async function GET() {
     crediteuren,
     crediteurenTotaal,
     voorraadInkoop: rond(voorraadInkoop),
-    // Facturen zonder betrouwbare kostprijskoppeling blijven zichtbaar. Zo lijkt
-    // de winst nooit vollediger dan de onderliggende administratie werkelijk is.
-    zonderInkoop,
     afgeleideKoppelingen,
   });
 }

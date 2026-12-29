@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Camera, Car, Eye, EyeOff, LayoutGrid, List, Pencil, Plus, Trash2 } from "lucide-react";
 import { T, klein, Empty, Foutmelding } from "./inkoop/ui";
-import { Autofoto, BalkRijen, Blok, Cijfers, IcoonKnop, Keuzes, Kop, MaandGrafiek, Segment, Status, Zoekveld, euro, maandenVan } from "./Administratie";
+import { Autofoto, IcoonKnop, Keuzes, Kop, Segment, Status, Zoekveld, euro } from "./Administratie";
 import Dropdown from "./Dropdown";
 import { useDialoog } from "./Dialoog";
 import { prijsTekst } from "@/lib/prijs";
@@ -21,13 +21,6 @@ const tijd = (iso?: string) => (iso ? new Date(iso).getTime() || null : null);
 export function standtijdDagen(auto: Auto): number | null {
   const start = tijd(auto.toegevoegd_op);
   return start === null ? null : Math.max(0, Math.round((Date.now() - start) / DAG));
-}
-
-/** Hoeveel dagen een verkochte auto in de voorraad stond. */
-function verkoopDagen(auto: Auto): number | null {
-  const van = tijd(auto.toegevoegd_op);
-  const tot = tijd(auto.verkocht_op);
-  return van === null || tot === null ? null : Math.max(0, Math.round((tot - van) / DAG));
 }
 
 // APK staat er in twee smaken in: "MM-JJJJ" (RDW-lookup) en "DD-MM-JJJJ" (handmatig
@@ -54,10 +47,6 @@ function aandacht(a: Auto): string[] {
 }
 
 const statusVan = (a: Auto): AutoStatus => (a.verkocht ? "verkocht" : a.gereserveerd ? "gereserveerd" : "beschikbaar");
-const gemiddelde = (n: (number | null)[]) => {
-  const bekend = n.filter((x): x is number => x !== null);
-  return bekend.length ? Math.round(bekend.reduce((s, x) => s + x, 0) / bekend.length) : null;
-};
 const dagenTekst = (n: number | null) => (n === null ? "Onbekend" : `${n} ${n === 1 ? "dag" : "dagen"}`);
 
 const KIES: React.CSSProperties = { minHeight: 42, paddingLeft: 14, borderColor: T.line2 };
@@ -165,14 +154,6 @@ export default function VoorraadContent({ autos: alle, refresh }: { autos: Auto[
     ...[...new Set(autos.map((a) => a[veld]))].filter(Boolean).sort().map((v) => ({ value: v, label: v })),
   ];
 
-  const dagen = opVoorraad.map(standtijdDagen);
-  const tussen = (van: number, tot: number) => dagen.filter((d) => d !== null && d >= van && d <= tot).length;
-  const metAandacht = opVoorraad.filter((a) => aandacht(a).length);
-  const waarde = opVoorraad.reduce((s, a) => s + a.prijs, 0);
-  const jaar = Math.max(...verkocht.map((a) => (tijd(a.verkocht_op) ? new Date(a.verkocht_op!).getFullYear() : 0)), 0) || new Date().getFullYear();
-  const inJaar = verkocht.filter((a) => tijd(a.verkocht_op) && new Date(a.verkocht_op!).getFullYear() === jaar);
-  const aantalAutos = (n: number) => `${n} ${n === 1 ? "auto" : "auto's"}`;
-
   const kaart = (a: Auto) => {
     const st = statusVan(a);
     const punten = isVerkocht ? [] : aandacht(a);
@@ -235,34 +216,6 @@ export default function VoorraadContent({ autos: alle, refresh }: { autos: Auto[
           { id: "voorraad", label: "Op voorraad", aantal: opVoorraad.length },
           { id: "verkocht", label: "Verkocht", aantal: verkocht.length },
         ]} />
-
-        {isVerkocht ? (
-          <>
-            <Cijfers items={[
-              { label: `Verkocht in ${jaar}`, waarde: aantalAutos(inJaar.length), sub: `${verkocht.length} in totaal` },
-              { label: "Gemiddelde verkooptijd", waarde: dagenTekst(gemiddelde(inJaar.map(verkoopDagen))), sub: "Van binnenkomst tot verkoop" },
-              { label: "Snelst verkocht", waarde: dagenTekst(inJaar.map(verkoopDagen).reduce((m, d) => (d !== null && (m === null || d < m) ? d : m), null)), sub: `In ${jaar}` },
-              { label: "Vraagprijs bij elkaar", waarde: euro(inJaar.reduce((s, a) => s + a.prijs, 0)), sub: `Verkochte auto's in ${jaar}` },
-            ]} />
-            <Blok titel={`Verkocht per maand in ${jaar}`}>
-              <MaandGrafiek hoogte={110} toon={aantalAutos} reeksen={[{ naam: "Verkocht", kleur: T.blauw }]} punten={maandenVan(jaar).map((m) => ({ sleutel: m, waarden: [inJaar.filter((a) => new Date(a.verkocht_op!).getMonth() + 1 === Number(m.slice(5))).length] }))} />
-            </Blok>
-          </>
-        ) : (
-          <>
-            <Cijfers items={[
-              { label: "Waarde in voorraad", waarde: euro(waarde), sub: "Vraagprijzen inclusief btw" },
-              { label: "Op voorraad", waarde: aantalAutos(opVoorraad.length), sub: `${opVoorraad.filter((a) => a.gereserveerd).length} gereserveerd, ${opVoorraad.filter((a) => a.verborgen).length} niet op de website` },
-              { label: "Gemiddeld in voorraad", waarde: dagenTekst(gemiddelde(dagen)), sub: "Sinds de auto is toegevoegd" },
-              { label: "Vraagt aandacht", waarde: aantalAutos(metAandacht.length), sub: metAandacht.length ? "Foto's, APK of lang te koop" : "Alles is in orde", kleur: metAandacht.length ? T.amber : undefined },
-            ]} />
-            {opVoorraad.length > 0 && (
-              <Blok titel="Hoe lang staan ze te koop?">
-                <BalkRijen rijen={([["Tot 30 dagen", 0, 30, T.groen], ["31 tot 60 dagen", 31, 60, T.blauw], ["61 tot 89 dagen", 61, LANG - 1, T.amber], ["90 dagen of langer", LANG, Infinity, T.rood]] as const).map(([label, van, tot, kleur]) => ({ label, waarde: tussen(van, tot), tekst: aantalAutos(tussen(van, tot)), kleur }))} />
-              </Blok>
-            )}
-          </>
-        )}
 
         <div className="flex flex-col xl:flex-row gap-2 xl:items-center">
           <Zoekveld waarde={zoek} zet={setZoek} plaats="Zoek merk, kenteken of VIN" />

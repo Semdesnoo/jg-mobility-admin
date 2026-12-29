@@ -5,7 +5,7 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, Circle, Plus, Search, Sparkles, Star, Upload, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Circle, Plus, Search, Sparkles, Upload, X } from "lucide-react";
 import type { Auto } from "@/lib/autos";
 import { zonderBtw, metBtw } from "@/lib/prijs";
 import { isBedrijfswagen, normaliseerBodytype } from "@/lib/voertuig";
@@ -580,7 +580,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
             </div>
           </Deel>
 
-          <Deel id="fotos" titel={`Foto's (${fotos.length})`} sub="De eerste foto is de hoofdfoto op de website.">
+          <Deel id="fotos" titel={`Foto's (${fotos.length})`} sub="De eerste foto is de hoofdfoto op de website. Sleep een foto om de volgorde te veranderen.">
             <button
               type="button"
               onClick={() => fotoInputRef.current?.click()}
@@ -615,11 +615,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
                         // eslint-disable-next-line @next/next/no-img-element
                         : <img src={src} alt={`Foto ${i + 1}`} className="w-full h-full object-cover pointer-events-none" />}
                       <span className="absolute top-2 left-2 px-2 py-0.5 text-xs font-semibold" style={{ borderRadius: 999, backgroundColor: i === 0 ? T.navy : "rgba(0,19,55,0.65)", color: "#ffffff" }}>{i === 0 ? "Hoofdfoto" : i + 1}</span>
-                      <FotoKnop label={`Foto ${i + 1} verwijderen`} plek="top-1.5 right-1.5" onClick={() => verwijderFoto(i)}><X size={15} /></FotoKnop>
-                      {/* Slepen werkt niet op een telefoon, deze knoppen wel. */}
-                      {i > 0 && <FotoKnop label={`Foto ${i + 1} naar voren`} plek="bottom-1.5 left-1.5" onClick={() => verplaatsFoto(i, i - 1)}><ChevronLeft size={16} /></FotoKnop>}
-                      {i > 0 && <FotoKnop label={`Foto ${i + 1} als hoofdfoto`} plek="bottom-1.5 left-1/2 -translate-x-1/2" onClick={() => verplaatsFoto(i, 0)}><Star size={15} /></FotoKnop>}
-                      {i < fotos.length - 1 && <FotoKnop label={`Foto ${i + 1} naar achteren`} plek="bottom-1.5 right-1.5" onClick={() => verplaatsFoto(i, i + 1)}><ChevronRight size={16} /></FotoKnop>}
+                      <button type="button" aria-label={`Foto ${i + 1} verwijderen`} title="Verwijderen" onClick={() => verwijderFoto(i)} className="absolute top-1.5 right-1.5 inline-flex items-center justify-center transition-opacity hover:opacity-85" style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.92)", color: T.navy }}><X size={15} /></button>
                     </div>
                   );
                 })}
@@ -778,14 +774,6 @@ function Groep({ label, children }: { label: string; children: React.ReactNode }
       <span className="block mb-1.5" style={micro()}>{label}</span>
       {children}
     </div>
-  );
-}
-
-function FotoKnop({ label, plek, onClick, children }: { label: string; plek: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className={`absolute ${plek} inline-flex items-center justify-center transition-opacity hover:opacity-85`} style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.92)", color: T.navy }}>
-      {children}
-    </button>
   );
 }
 

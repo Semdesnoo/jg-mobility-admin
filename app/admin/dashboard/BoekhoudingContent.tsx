@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { T, klein, Spinner, Foutmelding } from "./inkoop/ui";
 import { Autofoto, BalkRijen, Blok, Cijfers, Keuzes, Kop, MaandGrafiek, euro, maandenVan, useAutoFoto } from "./Administratie";
 import Dropdown from "./Dropdown";
@@ -22,7 +22,6 @@ type Boekhouding = {
   crediteuren: OpenPost[];
   crediteurenTotaal: number;
   voorraadInkoop: number;
-  zonderInkoop: Herstelpunt[];
   afgeleideKoppelingen: Herstelpunt[];
 };
 
@@ -134,26 +133,6 @@ export default function BoekhoudingContent({ onNavigeer }: {
           { label: "Gemiddeld per auto", waarde: gemiddeld === null ? "Onbekend" : euro(gemiddeld), sub: metWinst.length ? `Winst over ${metWinst.length} auto${metWinst.length === 1 ? "" : "'s"}` : "Geen verkopen met inkoopprijs" },
         ]} />
 
-        {data.zonderInkoop.length > 0 && (
-          <section className="p-4 flex items-start gap-3" style={{ backgroundColor: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "var(--radius-card)" }}>
-            <AlertTriangle size={18} color="#c2410c" className="flex-shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold" style={{ color: "#9a3412" }}>
-                Bij {data.zonderInkoop.length} {data.zonderInkoop.length === 1 ? "verkoop" : "verkopen"} ontbreekt de inkoopprijs
-              </p>
-              <p style={klein("#9a3412")}>
-                De winst lijkt daardoor hoger dan hij is, en de btw over margeauto&apos;s te laag.{t.zonderInkoop > 0 ? ` In ${periode} gaat het om ${t.zonderInkoop}.` : ` In ${periode} speelt dit niet.`}
-              </p>
-              <div className="flex flex-wrap gap-2 mt-3">
-                {data.zonderInkoop.slice(0, 6).map((p) => (
-                  <button key={p.factuur_nr} type="button" onClick={() => onNavigeer("calculator", { dossierId: p.dossier_id ?? undefined, autoId: p.auto_id ?? undefined })} className="px-3 py-1.5 text-[12.5px] font-semibold" style={{ backgroundColor: T.paper, color: T.navy, border: `1px solid ${T.line2}` }}>
-                    {p.auto_naam || p.factuur_nr}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
         {(zonderDatum.verkocht > 0 || zonderDatum.kosten > 0) && (
           <Foutmelding>Er zijn facturen zonder leesbare datum: {euro(zonderDatum.omzet)} omzet en {euro(zonderDatum.kosten)} kosten tellen in geen enkel jaar mee.</Foutmelding>
         )}
