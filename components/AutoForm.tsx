@@ -5,13 +5,15 @@ import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { X, Plus, ArrowLeft, Search, Upload, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, Circle, Plus, Search, Sparkles, Star, Upload, X } from "lucide-react";
 import type { Auto } from "@/lib/autos";
 import { zonderBtw, metBtw } from "@/lib/prijs";
 import { isBedrijfswagen, normaliseerBodytype } from "@/lib/voertuig";
 import { useAiTaak } from "@/app/admin/dashboard/AiTaken";
 import { useDialoog } from "@/app/admin/dashboard/Dialoog";
 import Dropdown from "@/app/admin/dashboard/Dropdown";
+import { Blok, IcoonKnop, Segment, euro } from "@/app/admin/dashboard/Administratie";
+import { T, micro, klein, Field, Foutmelding, Spinner, inputStijl } from "@/app/admin/dashboard/inkoop/ui";
 
 type Optie = { categorie: string; items: string[] };
 
@@ -237,8 +239,10 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
     return f.prijsExclBtw === hoort ? f : { ...f, prijsExclBtw: hoort };
   };
 
-  const set = (key: keyof FormState, value: string | boolean) =>
+  const set = (key: keyof FormState, value: string | boolean) => {
+    setError("");
     setForm((prev) => pasPrijsModusToe({ ...prev, [key]: value }));
+  };
 
   /** De switch onder de vraagprijs. Wat je hebt getypt blijft staan — alleen de betekenis
    *  verandert, en de regel eronder laat meteen het andere bedrag zien. Kies je "excl."
@@ -304,13 +308,11 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
     setRdwLoading(true);
     setRdwError("");
 
-    const res = await fetch(
-      `/api/admin/rdw-lookup?kenteken=${encodeURIComponent(form.kenteken)}`
-    );
-    const data = await res.json();
+    const res = await fetch(`/api/admin/rdw-lookup?kenteken=${encodeURIComponent(form.kenteken)}`).catch(() => null);
+    const data = await res?.json().catch(() => null);
 
-    if (!res.ok) {
-      setRdwError(data.error ?? "Kenteken niet gevonden");
+    if (!res?.ok || !data) {
+      setRdwError(data?.error ?? "De RDW is niet bereikbaar. Probeer het opnieuw of vul de gegevens zelf in.");
       setRdwLoading(false);
       return;
     }
@@ -324,7 +326,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
       kleurExterieur: data.kleur || form.kleurExterieur,
       brandstof: data.brandstof || form.brandstof,
       bodytype: data.bodytype || form.bodytype,
-      apk: data.apk || form.apk,
+      apk: data.apk && data.apk !== "Onbekend" ? data.apk : form.apk,
       vermogen: data.vermogen || form.vermogen,
       cilinderinhoud: data.cilinderinhoud || form.cilinderinhoud,
       aantalDeuren: data.aantalDeuren ? String(data.aantalDeuren) : form.aantalDeuren,
@@ -356,21 +358,11 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
   // Foto's selecteren — lees alle bestanden in en voeg ze in de gekozen volgorde toe.
   const handleFotos = (files: FileList | null) => {
     if (!files) return;
-    const nieuw = Array.from(files);
+    const nieuw = Array.from(files).filter((file) => file.type.startsWith("image/"));
     // Reset de input meteen (de File-objecten zitten al in `nieuw`), anders vuurt onChange
     // niet wanneer je later exact hetzelfde bestand opnieuw kiest — dan lijkt de upload kapot.
     if (fotoInputRef.current) fotoInputRef.current.value = "";
-    Promise.all(
-      nieuw.map(
-        (file) =>
-          new Promise<FotoItem>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) =>
-              resolve({ kind: "nieuw", file, preview: e.target?.result as string });
-            reader.readAsDataURL(file);
-          })
-      )
-    ).then((items) => setFotos((prev) => [...prev, ...items]));
+    setFotos((prev) => [...prev, ...nieuw.map((file) => ({ kind: "nieuw" as const, file, preview: URL.createObjectURL(file) }))]);
   };
 
   const verwijderFoto = (index: number) => {
@@ -423,6 +415,7 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
 
     if (!form.merk || !form.model || !form.prijs || !form.km) {
       setError("Vul minimaal merk, model, prijs en kilometerstand in.");
+      springNaar(!form.merk || !form.model ? "kenmerken" : "prijs");
       return;
     }
 
@@ -487,777 +480,334 @@ export default function AutoForm({ initial }: { initial?: Auto }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Opslaan mislukt");
 
-      router.push("/admin/dashboard");
+      router.push(VOORRAAD);
       router.refresh();
     } catch (err) {
-      setError(String(err));
+      setError(`De auto is niet opgeslagen: ${err instanceof Error ? err.message : String(err)}`);
       setOpslaan(false);
     }
   };
 
+  // Wat er nog moet gebeuren; een klik brengt je naar het juiste blok.
+  const punten = [
+    { label: "Kenteken", klaar: !!form.kenteken, naar: "kenteken" },
+    { label: "Merk en model", klaar: !!form.merk && !!form.model, naar: "kenmerken", verplicht: true },
+    { label: "Vraagprijs", klaar: !!form.prijs, naar: "prijs", verplicht: true },
+    { label: "Kilometerstand", klaar: !!form.km, naar: "prijs", verplicht: true },
+    { label: "Foto's", klaar: fotos.length > 0, naar: "fotos" },
+    { label: "APK", klaar: !!form.apk && form.apk !== "Onbekend", naar: "kenmerken" },
+    { label: "Omschrijving", klaar: !!form.omschrijving, naar: "omschrijving" },
+    { label: "Uitrusting", klaar: opties.some((o) => o.items.length), naar: "uitrusting" },
+    { label: "Chassisnummer", klaar: form.vin.length === 17, naar: "kenteken" },
+  ];
+  const aantalKlaar = punten.filter((p) => p.klaar).length;
+  const springNaar = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  type TekstVeld = { [K in keyof FormState]: FormState[K] extends string ? K : never }[keyof FormState];
+  const tekst = (veld: TekstVeld, label: string, plaats: string, extra: React.InputHTMLAttributes<HTMLInputElement> & { hint?: React.ReactNode } = {}) => {
+    const { hint, ...invoer } = extra;
+    return (
+      <Field label={label} hint={hint}>
+        <input value={form[veld]} onChange={(e) => set(veld, e.target.value)} placeholder={plaats} style={INVOER} {...invoer} />
+      </Field>
+    );
+  };
+  // Een waarde die we niet kennen blijft als keuze staan, anders lijkt het veld leeg.
+  const keuze = (veld: TekstVeld, label: string, waarden: string[]) => (
+    <Groep label={label}>
+      <Dropdown value={form[veld]} onChange={(v) => set(veld, v)} style={KIES} options={(!form[veld] || waarden.includes(form[veld]) ? waarden : [...waarden, form[veld]]).map((w) => ({ value: w, label: w }))} />
+    </Groep>
+  );
+
+  const hoofdfoto = fotos[0] && (fotos[0].kind === "bestaand" ? fotos[0].url : fotos[0].preview);
+  const naam = `${form.merk} ${form.model}`.trim();
+  const prijs = Number(form.prijs) || 0;
+  const opslaanTekst = opslaan ? "Opslaan…" : isBewerken ? "Wijzigingen opslaan" : "Auto opslaan";
+  const GRID = "grid grid-cols-1 sm:grid-cols-2 gap-4";
+
   return (
-    <div className="h-screen overflow-y-auto" style={{ backgroundColor: "#f5f5f5" }}>
-      {/* Header */}
-      <div
-        className="px-6 py-5 sticky top-0 z-40"
-        style={{ backgroundColor: "#001337", borderBottom: "1px solid rgba(255,255,255,0.08)" }}
-      >
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/admin/dashboard"
-              className="flex items-center gap-1.5 text-xs transition-all hover:opacity-70"
-              style={{ color: "rgba(255,255,255,0.5)", fontFamily: "var(--font-inter)" }}
-            >
-              <ArrowLeft size={12} /> Dashboard
-            </Link>
-            <span style={{ color: "rgba(255,255,255,0.2)" }}>/</span>
-            <h1
-              className="text-sm font-semibold text-white"
-              style={{ fontFamily: "var(--font-inter)" }}
-            >
-              {isBewerken
-                ? `Bewerken — ${initial?.merk} ${initial?.model}`
-                : "Nieuwe auto"}
-            </h1>
+    <div className="jg-app h-dvh overflow-y-auto jg-scroll">
+      <header className="sticky top-0 z-40" style={{ backgroundColor: "#edf3fb", borderBottom: `1px solid ${T.line}` }}>
+        <div className="flex items-center gap-3 px-4 md:px-8 py-3" style={BREED}>
+          <Link href={VOORRAAD} aria-label="Terug naar de voorraad" className="inline-flex items-center justify-center flex-shrink-0" style={{ width: 44, height: 44, backgroundColor: T.paper, color: T.navy, border: `1px solid ${T.line2}`, borderRadius: "var(--radius-control)" }}><ArrowLeft size={17} /></Link>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-lg md:text-xl font-semibold tracking-tight truncate" style={{ color: T.navy }}>{naam || (isBewerken ? "Auto bewerken" : "Nieuwe auto")}</h1>
+            <p className="truncate" style={klein()}>{isBewerken ? "Auto bewerken" : "Begin met het kenteken, de rest vullen we zoveel mogelijk in"}</p>
           </div>
-          <button
-            form="auto-form"
-            type="submit"
-            disabled={opslaan}
-            className="px-5 py-2 text-xs font-semibold tracking-widest uppercase transition-all hover:opacity-90 disabled:opacity-40"
-            style={{ backgroundColor: "#ffffff", color: "#001337", fontFamily: "var(--font-inter)" }}
-          >
-            {opslaan ? "Opslaan..." : isBewerken ? "Wijzigingen opslaan" : "Auto opslaan"}
-          </button>
+          <button form="auto-form" type="submit" disabled={opslaan} className="hidden md:inline-flex items-center justify-center gap-2 px-6 text-sm font-semibold disabled:opacity-50" style={OPSLAAN}><Check size={16} /> {opslaanTekst}</button>
         </div>
-      </div>
+        {error && <div role="alert" className="px-4 md:px-8 pb-3" style={BREED}><Foutmelding>{error}</Foutmelding></div>}
+      </header>
 
-      {/* ── AI laad-banner ── */}
-      {aiLoading && (
-        <div
-          className="sticky top-[73px] z-30 px-6 py-3 flex items-center justify-center gap-3"
-          style={{ backgroundColor: "#001337", borderBottom: "1px solid rgba(255,255,255,0.08)" }}
-        >
-          <div
-            className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin flex-shrink-0"
-          />
-          <span className="text-sm text-white font-semibold" style={{ fontFamily: "var(--font-inter)" }}>
-            AI zoekt internet af voor uitrusting, trim-niveau en omschrijving…
-            <span className="font-normal" style={{ opacity: 0.7 }}> Je kunt gerust doorklikken, hij gaat door.</span>
-          </span>
-        </div>
-      )}
+      <form id="auto-form" onSubmit={slaOp} noValidate className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_330px] gap-4 px-4 md:px-8 py-5" style={BREED}>
+        <div className="flex flex-col gap-4 min-w-0">
+          {aiKlaarstaand && (
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4" style={{ backgroundColor: T.tintGroen, borderRadius: "var(--radius-card)" }}>
+              <p className="text-sm font-semibold" style={{ color: "#166534" }}>De AI-tekst voor dit kenteken staat klaar.</p>
+              <button type="button" onClick={() => pasAiToe(aiKlaarstaand)} className="inline-flex items-center gap-2 px-4 text-sm font-semibold" style={{ minHeight: 42, backgroundColor: "#166534", color: "#ffffff" }}><Sparkles size={15} /> Invullen</button>
+            </div>
+          )}
 
-      {/* Tekst die klaar is gekomen terwijl je elders was — één klik en hij staat erin. */}
-      {aiKlaarstaand && (
-        <div
-          className="sticky top-[73px] z-30 px-6 py-3 flex flex-wrap items-center justify-center gap-3"
-          style={{ backgroundColor: "#dcfce7", borderBottom: "1px solid rgba(21,128,61,0.2)" }}
-        >
-          <span className="text-sm font-semibold" style={{ color: "#15803d", fontFamily: "var(--font-inter)" }}>
-            De AI-tekst voor dit kenteken staat klaar.
-          </span>
-          <button
-            type="button"
-            onClick={() => pasAiToe(aiKlaarstaand)}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold tracking-wide transition-all hover:opacity-90"
-            style={{ backgroundColor: "#15803d", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-          >
-            <Sparkles size={12} /> Invullen
-          </button>
-        </div>
-      )}
+          <Deel id="kenteken" titel="Kenteken" sub="De RDW vult de gegevens in, daarna schrijft AI de tekst en de uitrusting.">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-1 overflow-hidden" style={{ border: "2px solid #111827", borderRadius: 12, backgroundColor: "#f7c600" }}>
+                <span className="flex items-end justify-center pb-1.5 text-[11px] font-bold" style={{ width: 32, backgroundColor: "#1d4ed8", color: "#ffffff" }} aria-hidden>NL</span>
+                <input
+                  value={form.kenteken}
+                  onChange={(e) => set("kenteken", e.target.value.toUpperCase())}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); zoekKenteken(); } }}
+                  placeholder="AB-123-C"
+                  aria-label="Kenteken"
+                  autoComplete="off"
+                  className="flex-1 min-w-0 px-3 text-center font-bold outline-none bg-transparent"
+                  style={{ minHeight: 52, fontSize: 24, letterSpacing: "0.08em", color: "#111827", borderRadius: 0 }}
+                />
+              </div>
+              <button type="button" onClick={zoekKenteken} disabled={rdwLoading || aiLoading || !form.kenteken.trim()} className="inline-flex items-center justify-center gap-2 px-6 text-sm font-semibold disabled:opacity-40" style={{ minHeight: 52, backgroundColor: T.navy, color: "#ffffff" }}>
+                {rdwLoading || aiLoading ? <Spinner size={15} tone="donker" /> : <Search size={16} />} {rdwLoading ? "RDW zoeken…" : aiLoading ? "AI schrijft…" : "Gegevens ophalen"}
+              </button>
+            </div>
+            {(rdwError || aiFout) && <div className="mt-3"><Foutmelding>{rdwError || aiFout}</Foutmelding></div>}
+            <div className="mt-4">
+              {tekst("vin", "Chassisnummer (VIN)", "WVWZZZAUZFW123456", {
+                maxLength: 17,
+                autoComplete: "off",
+                onChange: (e) => set("vin", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 17)),
+                hint: form.vin && form.vin.length !== 17
+                  ? <span style={{ color: T.amber }}>Een VIN heeft 17 tekens, dit zijn er {form.vin.length}. Opslaan kan wel.</span>
+                  : "Staat op het kentekenbewijs. Alleen voor jou, komt nooit op de website.",
+              })}
+            </div>
+          </Deel>
 
-      <form id="auto-form" onSubmit={slaOp} className="max-w-4xl mx-auto px-6 py-8 flex flex-col gap-8">
-
-        {error && (
-          <div
-            className="p-4 text-sm"
-            style={{ backgroundColor: "#fee2e2", border: "1px solid #fca5a5", color: "#dc2626", fontFamily: "var(--font-inter)" }}
-          >
-            {error}
-          </div>
-        )}
-
-        {/* ── KENTEKEN ── */}
-        <Sectie titel="Kenteken opzoeken">
-          <div className="flex gap-3">
-            <input
-              type="text"
-              value={form.kenteken}
-              onChange={(e) => set("kenteken", e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), zoekKenteken())}
-              placeholder="bijv. AB-123-C"
-              className="flex-1 px-4 py-3 text-sm outline-none tracking-widest uppercase"
-              style={{
-                backgroundColor: "#ffffff",
-                border: "1px solid rgba(0,19,55,0.15)",
-                color: "#001337",
-                fontFamily: "var(--font-inter)",
-              }}
-            />
+          <Deel id="fotos" titel={`Foto's (${fotos.length})`} sub="De eerste foto is de hoofdfoto op de website.">
             <button
               type="button"
-              onClick={zoekKenteken}
-              disabled={rdwLoading || aiLoading || !form.kenteken.trim()}
-              className="flex items-center gap-2 px-5 py-3 text-sm font-semibold tracking-wide transition-all hover:opacity-90 disabled:opacity-40"
-              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
+              onClick={() => fotoInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => { e.preventDefault(); handleFotos(e.dataTransfer.files); }}
+              className="w-full flex flex-col items-center justify-center gap-1 p-6 transition-colors hover:bg-[#edf2fb]"
+              style={{ border: `2px dashed ${T.ink(0.22)}`, borderRadius: 14, color: T.navy }}
             >
-              <Search size={14} />
-              {rdwLoading ? "RDW zoeken..." : aiLoading ? "AI genereren..." : "Opzoeken"}
+              <Upload size={22} />
+              <span className="text-sm font-semibold mt-1">Foto&apos;s toevoegen</span>
+              <span style={klein()}>Kies er meerdere tegelijk of sleep ze hierheen</span>
             </button>
-          </div>
-          {rdwError && (
-            <p className="text-xs mt-2" style={{ color: "#dc2626", fontFamily: "var(--font-inter)" }}>
-              {rdwError}
-            </p>
-          )}
-          {aiFout && (
-            <p className="text-xs mt-2" style={{ color: "#dc2626", fontFamily: "var(--font-inter)" }}>
-              {aiFout}
-            </p>
-          )}
-          <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-            Vul het kenteken in — RDW vult de specs automatisch in. Zodra de API key actief is vult AI ook de uitvoering, omschrijving en opties in.
-          </p>
-
-          {/* ── VIN ──
-              Het chassisnummer zit niet in de open RDW-data, dus dit blijft handwerk:
-              overtypen van het kentekenbewijs of de ruitsticker. Staat hier omdat het
-              samen met het kenteken de identiteit van de auto is. Alleen voor intern
-              gebruik — de website laat dit veld nooit los, zie website/lib/autos-db.ts. */}
-          <div className="mt-5 pt-5" style={{ borderTop: "1px solid rgba(0,19,55,0.07)" }}>
-            <Veld label="Chassisnummer (VIN) — intern">
-              <input
-                type="text"
-                value={form.vin}
-                onChange={(e) => set("vin", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 17))}
-                placeholder="bijv. WVWZZZAUZFW123456"
-                maxLength={17}
-                className="w-full px-4 py-3 text-sm outline-none tracking-widest uppercase"
-                style={{
-                  backgroundColor: "#ffffff",
-                  border: "1px solid rgba(0,19,55,0.15)",
-                  color: "#001337",
-                  fontFamily: "var(--font-inter)",
-                }}
-              />
-            </Veld>
-            {form.vin && form.vin.length !== 17 ? (
-              <p className="text-xs mt-2" style={{ color: "#b45309", fontFamily: "var(--font-inter)" }}>
-                Een VIN heeft 17 tekens — er staan er nu {form.vin.length}. Je kunt gewoon opslaan, maar controleer het even.
-              </p>
-            ) : (
-              <p className="text-xs mt-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                Overtypen van het kentekenbewijs of de ruitsticker. Alleen zichtbaar in het dashboard — dit komt nooit op de website te staan.
-              </p>
-            )}
-          </div>
-        </Sectie>
-
-        {/* ── BASISGEGEVENS ── */}
-        <Sectie titel="Basisgegevens">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Veld label="Merk *">
-              <input value={form.merk} onChange={(e) => set("merk", e.target.value)} placeholder="bijv. Volkswagen" {...inputProps} />
-            </Veld>
-            <Veld label="Model *">
-              <input value={form.model} onChange={(e) => set("model", e.target.value)} placeholder="bijv. Golf 1.5 TSI" {...inputProps} />
-            </Veld>
-            <Veld label="Uitvoering / versie">
-              <input value={form.versie} onChange={(e) => set("versie", e.target.value)} placeholder="bijv. 150 pk | Navi | ACC" {...inputProps} />
-            </Veld>
-            <Veld label="Bouwjaar">
-              <input type="number" value={form.bouwjaar} onChange={(e) => set("bouwjaar", e.target.value)} placeholder="bijv. 2020" {...inputProps} />
-            </Veld>
-            <Veld label={`Vraagprijs (€) * — ${form.prijsExclBtw ? "exclusief btw" : "inclusief btw"}`}>
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  value={form.prijs}
-                  onChange={(e) => set("prijs", e.target.value)}
-                  placeholder="bijv. 15000"
-                  {...inputProps}
-                  className="flex-1 min-w-0 px-4 py-2.5 text-sm outline-none"
-                />
-                <div className="flex flex-shrink-0">
-                  {([false, true] as const).map((excl) => {
-                    const actief = form.prijsExclBtw === excl;
-                    return (
-                      <button
-                        key={String(excl)}
-                        type="button"
-                        onClick={() => zetPrijsModus(excl)}
-                        title={
-                          excl
-                            ? "Prijs zonder btw — gebruikelijk bij bedrijfswagens. Zet de auto meteen op BTW-auto."
-                            : "Prijs inclusief btw — gebruikelijk bij personenauto's"
-                        }
-                        className="px-3 py-2.5 text-xs font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                        style={{
-                          fontFamily: "var(--font-inter)",
-                          backgroundColor: actief ? "#001337" : "#ffffff",
-                          color: actief ? "#ffffff" : "rgba(0,19,55,0.5)",
-                          border: "1px solid rgba(0,19,55,0.15)",
-                          borderLeftWidth: excl ? 0 : 1,
-                        }}
-                      >
-                        {excl ? "excl." : "incl."}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {/* Het andere bedrag er meteen bij: zo zie je bij het intikken van een
-                  bestelbus wat de klant met btw kwijt is, zonder zelf te rekenen. */}
-              <p className="text-[11px] mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                {form.btw === "Marge"
-                  ? "Marge — geen btw om apart te tonen."
-                  : Number(form.prijs) > 0
-                    ? form.prijsExclBtw
-                      ? `= €${metBtw(Number(form.prijs)).toLocaleString("nl-NL")} inclusief btw`
-                      : `= €${zonderBtw(Number(form.prijs)).toLocaleString("nl-NL")} exclusief btw`
-                    : "Bedrijfswagens zet je op excl.; dat gaat vanzelf zodra je Bestelauto kiest."}
-              </p>
-            </Veld>
-            <Veld label="Kilometerstand *">
-              <input type="number" value={form.km} onChange={(e) => set("km", e.target.value)} placeholder="bijv. 85000" {...inputProps} />
-            </Veld>
-          </div>
-        </Sectie>
-
-        {/* ── KENMERKEN ── */}
-        <Sectie titel="Kenmerken">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Veld label="Brandstof">
-              <Dropdown
-                value={form.brandstof}
-                onChange={(v) => set("brandstof", v)}
-                options={["Benzine", "Diesel", "Elektrisch", "Hybride", "Hybride (Plug-in)", "LPG"].map((b) => ({ value: b, label: b }))}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            <Veld label="Transmissie">
-              <Dropdown
-                value={form.transmissie}
-                onChange={(v) => set("transmissie", v)}
-                options={["Handgeschakeld", "Automatisch", "Semi-automaat"].map((t) => ({ value: t, label: t }))}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            <Veld label="Carrosserie">
-              {/* Staat er iets in de database wat wij niet kennen, dan zetten we het er
-                  als keuze bij. Anders wijst de lijst een andere waarde aan dan er is
-                  opgeslagen en verandert de carrosserie zodra je iets anders bewerkt. */}
-              <Dropdown
-                value={form.bodytype}
-                onChange={(v) => set("bodytype", v)}
-                options={(CARROSSERIEEN.includes(form.bodytype) || !form.bodytype
-                  ? CARROSSERIEEN
-                  : [...CARROSSERIEEN, form.bodytype]
-                ).map((b) => ({ value: b, label: b }))}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            <Veld label="Vermogen">
-              <input value={form.vermogen} onChange={(e) => set("vermogen", e.target.value)} placeholder="bijv. 150 pk" {...inputProps} />
-            </Veld>
-            <Veld label="Kleur">
-              <input value={form.kleur} onChange={(e) => set("kleur", e.target.value)} placeholder="bijv. Zwart" {...inputProps} />
-            </Veld>
-            <Veld label="Kleur exterieur (volledig)">
-              <input value={form.kleurExterieur} onChange={(e) => set("kleurExterieur", e.target.value)} placeholder="bijv. Sapphire Black metallic" {...inputProps} />
-            </Veld>
-            <Veld label="APK tot">
-              <input value={form.apk} onChange={(e) => set("apk", e.target.value)} placeholder="bijv. 06-2026 of Onbekend" {...inputProps} />
-            </Veld>
-            <Veld label="BTW / Marge">
-              <Dropdown
-                value={form.btw}
-                onChange={(v) => set("btw", v)}
-                options={["Marge", "BTW-auto"].map((b) => ({ value: b, label: b }))}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            <Veld label="Bekleding">
-              <input value={form.bekleding} onChange={(e) => set("bekleding", e.target.value)} placeholder="bijv. Leder" {...inputProps} />
-            </Veld>
-            <Veld label="Status">
-              <Dropdown
-                value={status}
-                onChange={(v) => setStatus(v)}
-                options={[
-                  { value: "beschikbaar", label: "Beschikbaar" },
-                  { value: "gereserveerd", label: "Gereserveerd" },
-                  { value: "verkocht", label: "Verkocht" },
-                ]}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            {/* Losstaand van de status: je kunt een beschikbare auto verbergen zolang de
-                foto's nog niet klaar zijn, en een verkochte auto van de site halen zonder
-                dat hij uit je administratie verdwijnt. */}
-            <Veld label="Op de website">
-              <Dropdown
-                value={form.verborgen ? "verborgen" : "zichtbaar"}
-                onChange={(v) => set("verborgen", v === "verborgen")}
-                options={[
-                  { value: "zichtbaar", label: "Zichtbaar" },
-                  { value: "verborgen", label: "Verborgen — niet op de website" },
-                ]}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-          </div>
-        </Sectie>
-
-        {/* ── FOTO'S ── */}
-        <Sectie titel={`Foto's (${fotos.length})`}>
-          <div
-            className="border-2 border-dashed p-8 text-center cursor-pointer transition-all hover:opacity-70"
-            style={{ borderColor: "rgba(0,19,55,0.2)" }}
-            onClick={() => fotoInputRef.current?.click()}
-          >
-            <Upload size={24} className="mx-auto mb-3" style={{ color: "rgba(0,19,55,0.62)" }} />
-            <p className="text-sm font-semibold mb-1" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-              Klik om foto&apos;s te uploaden
-            </p>
-            <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-              JPG, PNG, WEBP — meerdere bestanden tegelijk selecteren
-            </p>
-            <input
-              ref={fotoInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => handleFotos(e.target.files)}
-            />
-          </div>
-
-          {fotos.length > 0 && (
-            <>
-              <p className="text-xs mt-3 mb-2" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                Sleep foto&apos;s om de volgorde te wijzigen — de eerste foto wordt de hoofdfoto
-              </p>
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
+            <input ref={fotoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => handleFotos(e.target.files)} />
+            {fotos.length > 0 && (
+              <div className="grid gap-2.5 mt-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))" }}>
                 {fotos.map((item, i) => {
                   const src = item.kind === "bestaand" ? item.url : item.preview;
                   return (
                     <div
-                      key={item.kind === "bestaand" ? `b-${item.url}` : `n-${i}-${item.file.name}`}
+                      key={src}
                       draggable
                       onDragStart={() => setDragIndex(i)}
                       onDragOver={(e) => { e.preventDefault(); setDragOverIndex(i); }}
-                      onDrop={() => {
-                        if (dragIndex !== null) verplaatsFoto(dragIndex, i);
-                        setDragIndex(null);
-                        setDragOverIndex(null);
-                      }}
+                      onDrop={(e) => { e.preventDefault(); if (dragIndex !== null) verplaatsFoto(dragIndex, i); setDragIndex(null); setDragOverIndex(null); }}
                       onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
-                      className="relative aspect-[4/3] overflow-hidden cursor-grab active:cursor-grabbing transition-all"
-                      style={{
-                        backgroundColor: "#001337",
-                        opacity: dragIndex === i ? 0.4 : 1,
-                        outline: dragOverIndex === i && dragIndex !== i ? "2px solid #001337" : "none",
-                        outlineOffset: "2px",
-                      }}
+                      className={`relative overflow-hidden cursor-grab active:cursor-grabbing ${i === 0 ? "col-span-2 row-span-2" : ""}`}
+                      style={{ aspectRatio: "4 / 3", borderRadius: 12, backgroundColor: "#dce4f2", opacity: dragIndex === i ? 0.4 : 1, outline: dragOverIndex === i && dragIndex !== null && dragIndex !== i ? `3px solid ${T.blauw}` : undefined }}
                     >
-                      {item.kind === "bestaand" ? (
-                        <Image
-                          src={src}
-                          alt=""
-                          fill
-                          sizes="(max-width: 768px) 25vw, 12vw"
-                          className="object-cover pointer-events-none"
-                        />
-                      ) : (
-                        // Nieuwe foto = lokale data-URL preview; al instant, niet via de optimizer.
+                      {item.kind === "bestaand"
+                        ? <Image src={src} alt={`Foto ${i + 1}`} fill sizes={i === 0 ? "400px" : "200px"} className="object-cover pointer-events-none" />
+                        // Nieuwe foto = lokaal voorbeeld; dat kan niet via de optimizer.
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={src} alt="" className="w-full h-full object-cover pointer-events-none" />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => verwijderFoto(i)}
-                        className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center transition-all hover:opacity-70"
-                        style={{ backgroundColor: "rgba(0,0,0,0.6)" }}
-                      >
-                        <X size={10} color="white" />
-                      </button>
-                      <span
-                        className="absolute bottom-1 left-1 text-[8px] px-1 py-0.5 tracking-widest uppercase"
-                        style={{
-                          backgroundColor: i === 0 ? "#ffffff" : "rgba(0,0,0,0.5)",
-                          color: i === 0 ? "#001337" : "#ffffff",
-                          fontFamily: "var(--font-inter)",
-                        }}
-                      >
-                        {i === 0 ? "Hoofd" : `${i + 1}`}
-                      </span>
+                        : <img src={src} alt={`Foto ${i + 1}`} className="w-full h-full object-cover pointer-events-none" />}
+                      <span className="absolute top-2 left-2 px-2 py-0.5 text-xs font-semibold" style={{ borderRadius: 999, backgroundColor: i === 0 ? T.navy : "rgba(0,19,55,0.65)", color: "#ffffff" }}>{i === 0 ? "Hoofdfoto" : i + 1}</span>
+                      <FotoKnop label={`Foto ${i + 1} verwijderen`} plek="top-1.5 right-1.5" onClick={() => verwijderFoto(i)}><X size={15} /></FotoKnop>
+                      {/* Slepen werkt niet op een telefoon, deze knoppen wel. */}
+                      {i > 0 && <FotoKnop label={`Foto ${i + 1} naar voren`} plek="bottom-1.5 left-1.5" onClick={() => verplaatsFoto(i, i - 1)}><ChevronLeft size={16} /></FotoKnop>}
+                      {i > 0 && <FotoKnop label={`Foto ${i + 1} als hoofdfoto`} plek="bottom-1.5 left-1/2 -translate-x-1/2" onClick={() => verplaatsFoto(i, 0)}><Star size={15} /></FotoKnop>}
+                      {i < fotos.length - 1 && <FotoKnop label={`Foto ${i + 1} naar achteren`} plek="bottom-1.5 right-1.5" onClick={() => verplaatsFoto(i, i + 1)}><ChevronRight size={16} /></FotoKnop>}
                     </div>
                   );
                 })}
               </div>
-            </>
-          )}
-        </Sectie>
+            )}
+          </Deel>
 
-        {/* ── ADVERTENTIE-DETAILS ──
-            De vragen die een koper per WhatsApp alsnog stelt: is er onderhoud bekend, klopt
-            de teller, wat moet ik van de staat verwachten? Vul je het
-            hier in, dan staat het op de autopagina en hoeft niemand ernaar te vragen. */}
-        <Sectie titel="Advertentie-details">
-          <p className="text-xs mb-5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-            Alles hieronder is optioneel. Laat je een veld leeg, dan blijft dat blok op de
-            website gewoon weg — er komt dus nooit een lege regel op de autopagina.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Veld label="Walkaround-video (URL)">
-              <input
-                value={form.video}
-                onChange={(e) => set("video", e.target.value.trim())}
-                placeholder="bijv. https://....mp4"
-                {...inputProps}
-              />
-              {/* De website speelt de video zelf af in de galerij. Dat kan alleen met een
-                  videobestand; een YouTube- of Vimeo-pagina is een webpagina en blijft
-                  zwart. Daarom een waarschuwing in plaats van stil mislukken. */}
-              {/youtube\.com|youtu\.be|vimeo\.com/i.test(form.video) ? (
-                <p className="text-xs mt-1.5" style={{ color: "#b45309", fontFamily: "var(--font-inter)" }}>
-                  Dit is een videopagina, geen videobestand — de speler op de website blijft dan leeg.
-                  Gebruik een directe link naar het bestand (.mp4).
-                </p>
-              ) : (
-                <p className="text-xs mt-1.5" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                  Directe link naar het bestand (.mp4). De bezoeker kan hem openen vanuit de fotogalerij.
-                </p>
-              )}
-            </Veld>
-            <Veld label="NAP-tellerstand">
-              <Dropdown
-                value={form.nap}
-                onChange={(v) => set("nap", v)}
-                placeholder="Niet gecontroleerd"
-                options={[
-                  { value: "", label: "Niet gecontroleerd — niet tonen" },
-                  { value: "Logisch", label: "Logisch" },
-                  { value: "Onlogisch", label: "Onlogisch" },
-                ]}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-            <Veld label="Onderhoudshistorie">
-              <input
-                value={form.onderhoudshistorie}
-                onChange={(e) => set("onderhoudshistorie", e.target.value)}
-                placeholder="bijv. Volledig dealeronderhouden, boekjes aanwezig"
-                {...inputProps}
-              />
-            </Veld>
-            <Veld label="Financial lease">
-              <Dropdown
-                value={form.leaseMogelijk ? "mogelijk" : "niet"}
-                onChange={(v) => set("leaseMogelijk", v === "mogelijk")}
-                options={[
-                  { value: "mogelijk", label: "Mogelijk" },
-                  { value: "niet", label: "Niet vermelden bij deze auto" },
-                ]}
-                className="px-4 py-2.5"
-              />
-            </Veld>
-          </div>
-
-          <div className="mt-4">
-            <Veld label="Gebruikssporen & bijzonderheden">
-              <textarea
-                value={form.bijzonderheden}
-                onChange={(e) => set("bijzonderheden", e.target.value)}
-                rows={3}
-                placeholder="bijv. Krasje op de achterbumper, verder keurig. Eerlijk vooraf scheelt teleurstelling bij de bezichtiging."
-                className="w-full px-4 py-3 text-sm outline-none resize-y"
-                style={{
-                  backgroundColor: "#ffffff",
-                  border: "1px solid rgba(0,19,55,0.15)",
-                  color: "#001337",
-                  fontFamily: "var(--font-inter)",
-                  lineHeight: "1.7",
-                }}
-              />
-            </Veld>
-          </div>
-
-          {/* Alleen bij een bedrijfswagen: dezelfde herkenning als de prijsmodus hierboven
-              gebruikt, dus zodra je "Bestelauto" kiest staan deze vier er. */}
-          {isBedrijfswagen(form.bodytype) && (
-            <div className="mt-6 pt-6" style={{ borderTop: "1px solid rgba(0,19,55,0.07)" }}>
-              <h3 className="text-sm font-bold mb-1.5" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-                Bedrijfswagen
-              </h3>
-              <p className="text-xs mb-4" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                Waar een zakelijke koper op selecteert. Wat je leeg laat zet de website op
-                &quot;Op aanvraag&quot; — daar is het geen gemis, want hij belt er toch over.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Veld label="Laadruimte">
-                  <input
-                    value={form.laadruimte}
-                    onChange={(e) => set("laadruimte", e.target.value)}
-                    placeholder="bijv. L 3,40 × B 1,78 × H 1,90 m"
-                    {...inputProps}
-                  />
-                </Veld>
-                <Veld label="Laadvermogen">
-                  <input
-                    value={form.laadvermogen}
-                    onChange={(e) => set("laadvermogen", e.target.value)}
-                    placeholder="bijv. 1.180 kg"
-                    {...inputProps}
-                  />
-                </Veld>
-                <Veld label="Trekgewicht">
-                  <input
-                    value={form.trekgewicht}
-                    onChange={(e) => set("trekgewicht", e.target.value)}
-                    placeholder="bijv. 2.000 kg geremd"
-                    {...inputProps}
-                  />
-                </Veld>
-                <Veld label="Euro-emissieklasse">
-                  <input
-                    value={form.euroklasse}
-                    onChange={(e) => set("euroklasse", e.target.value)}
-                    placeholder="bijv. Euro 6"
-                    {...inputProps}
-                  />
-                </Veld>
-              </div>
+          <Deel id="prijs" titel="Prijs en kilometerstand">
+            <div className={GRID}>
+              {tekst("prijs", "Vraagprijs in euro (verplicht)", "15000", { type: "number", min: 0, inputMode: "numeric", style: { ...INVOER, fontSize: 20, fontWeight: 600 } })}
+              {tekst("km", "Kilometerstand (verplicht)", "85000", { type: "number", min: 0, inputMode: "numeric", style: { ...INVOER, fontSize: 20, fontWeight: 600 } })}
+              <Groep label="Soort auto">
+                <Segment label="Btw of marge" gekozen={form.btw} kies={(v) => set("btw", v)} opties={[{ id: "Marge", label: "Marge" }, { id: "BTW-auto", label: "Btw-auto" }]} />
+              </Groep>
+              <Groep label="Prijs op de website">
+                <Segment label="Prijs met of zonder btw" gekozen={form.prijsExclBtw ? "excl" : "incl"} kies={(v) => zetPrijsModus(v === "excl")} opties={[{ id: "incl", label: "Inclusief btw" }, { id: "excl", label: "Exclusief btw" }]} />
+              </Groep>
             </div>
-          )}
-        </Sectie>
+            <p className="mt-3" style={klein()}>
+              {form.btw === "Marge"
+                ? "Bij een margeauto is er geen btw om apart te tonen."
+                : prijs > 0
+                  ? form.prijsExclBtw ? `Dat is ${euro(metBtw(prijs))} inclusief btw.` : `Dat is ${euro(zonderBtw(prijs))} exclusief btw.`
+                  : "Kies je Bestelauto als carrosserie, dan gaat de prijs vanzelf op exclusief btw."}
+            </p>
+          </Deel>
 
-        {/* ── OMSCHRIJVING ── */}
-        <Sectie titel="Omschrijving">
-          <div className="flex justify-between items-center mb-3">
-            <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-              Schrijf zelf of laat AI genereren op basis van de kenmerken
-            </p>
-            <button
-              type="button"
-              onClick={() => genereerAI()}
-              disabled={aiLoading || !form.merk}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold tracking-wide transition-all hover:opacity-90 disabled:opacity-40"
-              style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-            >
-              <Sparkles size={12} />
-              {aiLoading ? "Genereren..." : "AI genereren"}
-            </button>
-          </div>
-          {aiFout && (
-            <p className="text-xs mb-2" style={{ color: "#dc2626", fontFamily: "var(--font-inter)" }}>
-              {aiFout}
-            </p>
-          )}
-          <div className="relative">
-            <textarea
-              value={form.omschrijving}
-              onChange={(e) => set("omschrijving", e.target.value)}
-              rows={6}
-              placeholder="Schrijf hier de omschrijving van de auto, of klik op AI genereren..."
-              className="w-full px-4 py-3 text-sm outline-none resize-y transition-opacity"
-              style={{
-                backgroundColor: "#ffffff",
-                border: "1px solid rgba(0,19,55,0.15)",
-                color: "#001337",
-                fontFamily: "var(--font-inter)",
-                lineHeight: "1.7",
-                opacity: aiLoading ? 0.4 : 1,
-              }}
-            />
-            {aiLoading && (
-              <div className="absolute inset-0 flex items-center justify-center gap-2">
-                <div
-                  className="w-5 h-5 rounded-full border-2 animate-spin"
-                  style={{ borderColor: "rgba(0,19,55,0.15)", borderTopColor: "#001337" }}
-                />
-                <span className="text-sm font-semibold" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-                  Omschrijving schrijven…
-                </span>
+          <Deel id="kenmerken" titel="Kenmerken">
+            <div className={GRID}>
+              {tekst("merk", "Merk (verplicht)", "Volkswagen")}
+              {tekst("model", "Model (verplicht)", "Golf 1.5 TSI")}
+              <div className="sm:col-span-2">{tekst("versie", "Uitvoering", "150 pk | Navi | ACC", { hint: "Deze regel staat onder de naam op de website." })}</div>
+              {tekst("bouwjaar", "Bouwjaar", "2020", { type: "number", inputMode: "numeric" })}
+              {tekst("apk", "APK tot", "06-2027")}
+              {keuze("brandstof", "Brandstof", ["Benzine", "Diesel", "Elektrisch", "Hybride", "Hybride (Plug-in)", "LPG"])}
+              {keuze("transmissie", "Transmissie", geldigeTransmissies)}
+              {keuze("bodytype", "Carrosserie", CARROSSERIEEN)}
+              {tekst("vermogen", "Vermogen", "150 pk")}
+              {tekst("kleur", "Kleur", "Zwart")}
+              {tekst("kleurExterieur", "Volledige kleurnaam", "Sapphire Black metallic")}
+              {tekst("bekleding", "Bekleding", "Leder")}
+            </div>
+            {isBedrijfswagen(form.bodytype) && (
+              <div className="mt-5 pt-5" style={{ borderTop: `1px solid ${T.line}` }}>
+                <h3 className="text-sm font-semibold" style={{ color: T.navy }}>Bedrijfswagen</h3>
+                <p className="mb-3" style={klein()}>Wat je leeg laat, staat op de website als &quot;Op aanvraag&quot;.</p>
+                <div className={GRID}>
+                  {tekst("laadruimte", "Laadruimte", "L 3,40 × B 1,78 × H 1,90 m")}
+                  {tekst("laadvermogen", "Laadvermogen", "1.180 kg")}
+                  {tekst("trekgewicht", "Trekgewicht", "2.000 kg geremd")}
+                  {tekst("euroklasse", "Euro-emissieklasse", "Euro 6")}
+                </div>
               </div>
             )}
-          </div>
-        </Sectie>
+          </Deel>
 
-        {/* ── OPTIES ── */}
-        <Sectie titel="Opties & uitrusting">
-          {aiLoading ? (
-            <div
-              className="flex flex-col items-center justify-center gap-4 py-16"
-              style={{ border: "1px dashed rgba(0,19,55,0.15)" }}
-            >
-              <div
-                className="w-10 h-10 rounded-full border-[3px] animate-spin"
-                style={{ borderColor: "rgba(0,19,55,0.15)", borderTopColor: "#001337" }}
-              />
-              <div className="text-center">
-                <p className="text-sm font-semibold mb-1" style={{ color: "#001337", fontFamily: "var(--font-inter)" }}>
-                  Opties worden opgezocht…
-                </p>
-                <p className="text-xs" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                  Uitrusting, trim-niveau en opties voor dit model en bouwjaar
-                </p>
+          <Deel id="omschrijving" titel="Omschrijving" sub="Schrijf zelf, of laat AI een voorstel maken." rechts={
+            <button type="button" onClick={() => genereerAI()} disabled={aiLoading || !form.merk} className="inline-flex items-center gap-2 px-4 text-[13px] font-semibold disabled:opacity-40" style={{ minHeight: 42, backgroundColor: "#e8eef9", color: T.navy }}>
+              {aiLoading ? <Spinner size={14} /> : <Sparkles size={15} />} {aiLoading ? "AI schrijft…" : "Laat AI schrijven"}
+            </button>
+          }>
+            <textarea aria-label="Omschrijving" value={form.omschrijving} onChange={(e) => set("omschrijving", e.target.value)} rows={9} placeholder="Vertel wat deze auto bijzonder maakt." style={{ ...INVOER, lineHeight: 1.65, resize: "vertical", opacity: aiLoading ? 0.5 : 1 }} />
+          </Deel>
+
+          <Deel id="uitrusting" titel="Uitrusting" sub="Staat per groep op de autopagina." rechts={
+            <button type="button" onClick={voegCategorieToe} className="inline-flex items-center gap-2 px-4 text-[13px] font-semibold" style={{ minHeight: 42, color: T.navy, border: `1px solid ${T.line2}` }}><Plus size={15} /> Groep</button>
+          }>
+            {aiLoading ? <p className="flex items-center gap-2 py-6" style={klein()}><Spinner size={15} /> AI zoekt de uitrusting van dit model op…</p> : (
+              <div className="flex flex-col gap-5">
+                {opties.map((o, i) => <Uitrusting key={`${i}-${o.categorie}`} groep={o} voegToe={(item) => voegItemToe(i, item)} verwijder={(j) => verwijderItem(i, j)} />)}
+              </div>
+            )}
+          </Deel>
+
+          <Deel id="extra" titel="Extra informatie" sub="Niet verplicht. Wat je leeg laat, komt niet op de website.">
+            <div className={GRID}>
+              <Groep label="Tellerstand volgens NAP">
+                <Dropdown value={form.nap} onChange={(v) => set("nap", v)} style={KIES} options={[{ value: "", label: "Niet gecontroleerd" }, { value: "Logisch", label: "Logisch" }, { value: "Onlogisch", label: "Onlogisch" }, ...(["", "Logisch", "Onlogisch"].includes(form.nap) ? [] : [{ value: form.nap, label: form.nap }])]} />
+              </Groep>
+              <Groep label="Financial lease">
+                <Segment label="Financial lease" gekozen={form.leaseMogelijk ? "ja" : "nee"} kies={(v) => set("leaseMogelijk", v === "ja")} opties={[{ id: "ja", label: "Mogelijk" }, { id: "nee", label: "Niet tonen" }]} />
+              </Groep>
+              {tekst("onderhoudshistorie", "Onderhoud", "Dealeronderhouden, boekjes aanwezig")}
+              {tekst("video", "Link naar video", "https://….mp4", {
+                onChange: (e) => set("video", e.target.value.trim()),
+                // De website speelt alleen een videobestand af; een YouTube-pagina blijft zwart.
+                hint: /youtube\.com|youtu\.be|vimeo\.com/i.test(form.video)
+                  ? <span style={{ color: T.amber }}>YouTube en Vimeo werken hier niet. Gebruik een link die eindigt op .mp4.</span>
+                  : "Een directe link naar een .mp4-bestand.",
+              })}
+              <div className="sm:col-span-2">
+                <Field label="Gebruikssporen en bijzonderheden">
+                  <textarea value={form.bijzonderheden} onChange={(e) => set("bijzonderheden", e.target.value)} rows={3} placeholder="Krasje op de achterbumper, verder keurig." style={{ ...INVOER, lineHeight: 1.65, resize: "vertical" }} />
+                </Field>
               </div>
             </div>
-          ) : (
-            <div className="flex flex-col gap-6">
-              {opties.map((opt, catIdx) => (
-                <OptieCategorie
-                  key={opt.categorie}
-                  categorie={opt}
-                  catIdx={catIdx}
-                  onVoegToe={voegItemToe}
-                  onVerwijder={verwijderItem}
-                />
-              ))}
-              <button
-                type="button"
-                onClick={voegCategorieToe}
-                className="flex items-center gap-2 self-start text-xs font-semibold transition-all hover:opacity-70"
-                style={{ color: "#001337", fontFamily: "var(--font-inter)" }}
-              >
-                <Plus size={12} /> Categorie toevoegen
-              </button>
-            </div>
-          )}
-        </Sectie>
-
-        {/* Submit */}
-        <div className="flex justify-end gap-3 pb-8">
-          <Link
-            href="/admin/dashboard"
-            className="px-6 py-3 text-sm font-semibold tracking-wide transition-all hover:opacity-70"
-            style={{ border: "1px solid rgba(0,19,55,0.2)", color: "#001337", fontFamily: "var(--font-inter)" }}
-          >
-            Annuleren
-          </Link>
-          <button
-            type="submit"
-            disabled={opslaan}
-            className="px-8 py-3 text-sm font-semibold tracking-widest uppercase transition-all hover:opacity-90 disabled:opacity-40"
-            style={{ backgroundColor: "#001337", color: "#ffffff", fontFamily: "var(--font-inter)" }}
-          >
-            {opslaan ? "Opslaan..." : isBewerken ? "Wijzigingen opslaan" : "Auto opslaan"}
-          </button>
+          </Deel>
         </div>
+
+        <aside className="lg:sticky lg:top-[86px] self-start w-full flex flex-col gap-4 lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto jg-scroll">
+          <section className="overflow-hidden flex-shrink-0" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-card)" }}>
+            <div className="relative flex items-center justify-center" style={{ height: 176, backgroundColor: "#dce4f2" }}>
+              {!hoofdfoto ? <Camera size={26} color={T.navy} style={{ opacity: 0.45 }} />
+                : fotos[0].kind === "bestaand" ? <Image src={hoofdfoto} alt="" fill sizes="400px" className="object-cover" />
+                // eslint-disable-next-line @next/next/no-img-element
+                : <img src={hoofdfoto} alt="" className="w-full h-full object-cover" />}
+            </div>
+            <div className="p-4">
+              <p className="text-base font-semibold truncate" style={{ color: T.navy }}>{naam || "Nog geen auto"}</p>
+              <p className="truncate" style={klein()}>{[form.bouwjaar, form.km && `${Number(form.km).toLocaleString("nl-NL")} km`, form.brandstof].filter(Boolean).join(" · ")}</p>
+              <p className="text-xl font-semibold mt-1" style={{ color: T.navy }}>{prijs ? `${euro(prijs)}${form.prijsExclBtw ? " excl. btw" : ""}` : "Nog geen prijs"}</p>
+            </div>
+          </section>
+          <div className="flex-shrink-0"><Blok titel="Status">
+            <Segment label="Status" gekozen={status} kies={setStatus} opties={[{ id: "beschikbaar", label: "Te koop", kleur: T.groen }, { id: "gereserveerd", label: "Gereserv.", kleur: T.amber }, { id: "verkocht", label: "Verkocht", kleur: T.blauw }]} />
+            <p className="mt-4 mb-1.5" style={{ ...klein(), fontWeight: 600 }}>Op de website</p>
+            <Segment label="Op de website" gekozen={form.verborgen ? "nee" : "ja"} kies={(v) => set("verborgen", v === "nee")} opties={[{ id: "ja", label: "Zichtbaar" }, { id: "nee", label: "Verborgen" }]} />
+          </Blok></div>
+          <div className="flex-shrink-0"><Blok titel="Is alles ingevuld?" sub={`${aantalKlaar} van ${punten.length} klaar`}>
+            <div className="mb-3" style={{ height: 8, borderRadius: 999, backgroundColor: T.ink(0.07) }}><div style={{ width: `${(aantalKlaar / punten.length) * 100}%`, height: "100%", borderRadius: 999, backgroundColor: T.groen }} /></div>
+            {punten.map((p) => (
+              <button key={p.label} type="button" onClick={() => springNaar(p.naar)} className="w-full flex items-center gap-2.5 py-1.5 text-left text-[13px]" style={{ color: p.klaar ? T.ink(0.62) : T.navy, fontWeight: p.klaar ? 400 : 600 }}>
+                {p.klaar ? <Check size={16} color={T.groen} /> : <Circle size={16} color={p.verplicht ? T.rood : T.ink(0.4)} />}
+                {p.label}{!p.klaar && p.verplicht ? " (verplicht)" : ""}
+              </button>
+            ))}
+          </Blok></div>
+        </aside>
       </form>
+
+      <div className="md:hidden sticky bottom-0 z-40 flex items-center gap-3 px-4 pt-2" style={{ height: "var(--onderbalk)", paddingBottom: "calc(8px + env(safe-area-inset-bottom, 0px))", backgroundColor: T.paper, borderTop: `1px solid ${T.line2}` }}>
+        <span className="flex-shrink-0" style={klein()}>{aantalKlaar} van {punten.length} klaar</span>
+        <button form="auto-form" type="submit" disabled={opslaan} className="flex-1 inline-flex items-center justify-center gap-2 text-sm font-semibold disabled:opacity-50" style={OPSLAAN}><Check size={16} /> {opslaanTekst}</button>
+      </div>
     </div>
   );
 }
 
 // ── Hulpcomponenten ──
 
-const inputProps = {
-  className: "w-full px-4 py-2.5 text-sm outline-none",
-  style: {
-    backgroundColor: "#ffffff",
-    border: "1px solid rgba(0,19,55,0.15)",
-    color: "#001337",
-    fontFamily: "var(--font-inter)",
-  } as React.CSSProperties,
-};
+const VOORRAAD = "/admin/dashboard?tab=voorraad";
+// Inline, want de regel `* { max-width: 100% }` in globals.css wint van de max-w-klassen.
+const BREED: React.CSSProperties = { maxWidth: 1280, margin: "0 auto", width: "100%" };
+const INVOER: React.CSSProperties = { ...inputStijl, minHeight: 44, fontSize: 14, backgroundColor: T.paper };
+const KIES: React.CSSProperties = { minHeight: 44, paddingLeft: 12, borderColor: T.line2 };
+const OPSLAAN: React.CSSProperties = { minHeight: 44, backgroundColor: T.navy, color: "#ffffff" };
 
+function Deel({ id, ...blok }: { id: string } & React.ComponentProps<typeof Blok>) {
+  return <div id={id} style={{ scrollMarginTop: 84 }}><Blok {...blok} /></div>;
+}
 
-function Sectie({ titel, children }: { titel: string; children: React.ReactNode }) {
+/** Zelfde uiterlijk als Field, voor keuzes die geen gewoon invoerveld zijn. */
+function Groep({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="p-6" style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)" }}>
-      <h2 className="text-base font-bold mb-5" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-        {titel}
-      </h2>
+    <div role="group" aria-label={label} className="min-w-0">
+      <span className="block mb-1.5" style={micro()}>{label}</span>
       {children}
     </div>
   );
 }
 
-function Veld({ label, children }: { label: string; children: React.ReactNode }) {
+function FotoKnop({ label, plek, onClick, children }: { label: string; plek: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="block text-xs font-semibold mb-1.5 tracking-wide" style={{ color: "rgba(0,19,55,0.6)", fontFamily: "var(--font-inter)" }}>
-        {label}
-      </label>
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={`absolute ${plek} inline-flex items-center justify-center transition-opacity hover:opacity-85`} style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.92)", color: T.navy }}>
       {children}
-    </div>
+    </button>
   );
 }
 
-function OptieCategorie({
-  categorie,
-  catIdx,
-  onVoegToe,
-  onVerwijder,
-}: {
-  categorie: Optie;
-  catIdx: number;
-  onVoegToe: (ci: number, item: string) => void;
-  onVerwijder: (ci: number, ii: number) => void;
-}) {
+function Uitrusting({ groep, voegToe, verwijder }: { groep: Optie; voegToe: (item: string) => void; verwijder: (i: number) => void }) {
   const [nieuw, setNieuw] = useState("");
-
-  const voegToe = () => {
-    onVoegToe(catIdx, nieuw);
-    setNieuw("");
-  };
-
+  const bewaar = () => { voegToe(nieuw); setNieuw(""); };
   return (
     <div>
-      <h3
-        className="text-sm font-bold mb-3 pb-2"
-        style={{ color: "#001337", fontFamily: "var(--font-playfair)", borderBottom: "1px solid rgba(0,19,55,0.08)" }}
-      >
-        {categorie.categorie}
-      </h3>
-
-      <div className="flex flex-col gap-1.5 mb-3">
-        {categorie.items.map((item, ii) => (
-          <div key={ii} className="flex items-center gap-2 group">
-            <div className="w-1.5 h-1.5 flex-shrink-0" style={{ backgroundColor: "#001337" }} />
-            <span className="text-sm flex-1" style={{ color: "#374151", fontFamily: "var(--font-inter)" }}>
-              {item}
+      <h3 className="text-sm font-semibold mb-2" style={{ color: T.navy }}>{groep.categorie}</h3>
+      {groep.items.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-2.5">
+          {groep.items.map((item, i) => (
+            <span key={i} className="inline-flex items-center gap-1 pl-3 text-[13px]" style={{ backgroundColor: "#e8eef9", color: T.navy, borderRadius: 14 }}>
+              <span className="py-1.5">{item}</span>
+              <button type="button" aria-label={`${item} verwijderen`} onClick={() => verwijder(i)} className="inline-flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36 }}><X size={14} /></button>
             </span>
-            <button
-              type="button"
-              onClick={() => onVerwijder(catIdx, ii)}
-              className="opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <X size={12} style={{ color: "#dc2626" }} />
-            </button>
-          </div>
-        ))}
-      </div>
-
+          ))}
+        </div>
+      )}
       <div className="flex gap-2">
-        <input
-          value={nieuw}
-          onChange={(e) => setNieuw(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), voegToe())}
-          placeholder="Optie toevoegen..."
-          className="flex-1 px-3 py-2 text-sm outline-none"
-          style={{
-            backgroundColor: "rgba(0,19,55,0.03)",
-            border: "1px solid rgba(0,19,55,0.1)",
-            color: "#001337",
-            fontFamily: "var(--font-inter)",
-          }}
-        />
-        <button
-          type="button"
-          onClick={voegToe}
-          disabled={!nieuw.trim()}
-          className="px-3 py-2 transition-all hover:opacity-70 disabled:opacity-30"
-          style={{ border: "1px solid rgba(0,19,55,0.15)", color: "#001337" }}
-        >
-          <Plus size={14} />
-        </button>
+        <input value={nieuw} onChange={(e) => setNieuw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); bewaar(); } }} placeholder="Optie toevoegen" aria-label={`Optie toevoegen bij ${groep.categorie}`} style={INVOER} />
+        <IcoonKnop label={`Toevoegen aan ${groep.categorie}`} uit={!nieuw.trim()} onClick={bewaar}><Plus size={16} /></IcoonKnop>
       </div>
     </div>
   );

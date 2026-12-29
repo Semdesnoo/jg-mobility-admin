@@ -143,12 +143,13 @@ export function BalkRijen({ rijen }: { rijen: { label: string; waarde: number; k
 export type Maandpunt = { sleutel: string; waarden: number[]; dof?: boolean };
 
 /** Staafgrafiek per maand. Negatieve waarden hangen onder de nullijn en zijn rood. */
-export function MaandGrafiek({ punten, reeksen, gekozen, kies, hoogte = 190 }: {
+export function MaandGrafiek({ punten, reeksen, gekozen, kies, hoogte = 190, toon = euro }: {
   punten: Maandpunt[];
   reeksen: { naam: string; kleur: string }[];
   gekozen?: string;
   kies?: (sleutel: string) => void;
   hoogte?: number;
+  toon?: (n: number) => string;
 }) {
   const alle = punten.flatMap((p) => p.waarden);
   const max = Math.max(...alle, 0);
@@ -162,12 +163,12 @@ export function MaandGrafiek({ punten, reeksen, gekozen, kies, hoogte = 190 }: {
             <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: r.kleur }} /> {r.naam}
           </span>
         ))}
-        <span className="ml-auto" style={klein()}>Hoogste: {euro(max)}</span>
+        <span className="ml-auto" style={klein()}>Hoogste: {toon(max)}</span>
       </div>
       <div className="flex gap-1 sm:gap-2">
         {punten.map((p) => {
           const maand = MAAND_KORT[Number(p.sleutel.slice(5)) - 1];
-          const uitleg = `${maand}: ${reeksen.map((r, i) => `${r.naam} ${euro(p.waarden[i] ?? 0)}`).join(", ")}`;
+          const uitleg = `${maand}: ${reeksen.map((r, i) => `${r.naam} ${toon(p.waarden[i] ?? 0)}`).join(", ")}`;
           const inhoud = (
             <>
               <span className="relative flex w-full gap-[2px] justify-center" style={{ height: hoogte }}>
@@ -210,11 +211,11 @@ export function Status({ children, kleur, vlak }: { children: ReactNode; kleur: 
   );
 }
 
-export function Autofoto({ src }: { src?: string }) {
+export function Autofoto({ src, breedte = 60, hoogte = 44, sizes = "60px", hoek = 10 }: { src?: string; breedte?: number | string; hoogte?: number | string; sizes?: string; hoek?: number }) {
   const [stuk, setStuk] = useState(false);
   return (
-    <span className="relative flex-shrink-0 overflow-hidden flex items-center justify-center" style={{ width: 60, height: 44, borderRadius: 10, backgroundColor: "#dce4f2" }}>
-      {src && !stuk ? <Image src={src} alt="" fill sizes="60px" className="object-cover" onError={() => setStuk(true)} /> : <Car size={17} color={T.navy} style={{ opacity: 0.5 }} />}
+    <span className="relative flex-shrink-0 overflow-hidden flex items-center justify-center" style={{ width: breedte, height: hoogte, borderRadius: hoek, backgroundColor: "#dce4f2" }}>
+      {src && !stuk ? <Image src={src} alt="" fill sizes={sizes} className="object-cover" onError={() => setStuk(true)} /> : <Car size={17} color={T.navy} style={{ opacity: 0.5 }} />}
     </span>
   );
 }
@@ -285,11 +286,29 @@ export function DocumentActies({ mailLabel, verstuurd, onMail, onPrint, onPdf, b
   );
 }
 
-export function IcoonKnop({ label, onClick, rood = false, children }: { label: string; onClick: () => void; rood?: boolean; children: ReactNode }) {
+export function IcoonKnop({ label, onClick, rood = false, actief = false, uit = false, children }: { label: string; onClick: () => void; rood?: boolean; actief?: boolean; uit?: boolean; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className="inline-flex items-center justify-center transition-opacity hover:opacity-75" style={{ width: 42, height: 42, color: rood ? T.rood : T.navy, backgroundColor: T.paper, border: `1px solid ${rood ? "#fecaca" : T.line2}` }}>
+    <button type="button" onClick={onClick} disabled={uit} aria-label={label} title={label} className="inline-flex items-center justify-center flex-shrink-0 transition-opacity hover:opacity-75 disabled:opacity-40" style={{ width: 42, height: 42, color: actief ? "#ffffff" : rood ? T.rood : T.navy, backgroundColor: actief ? T.navy : T.paper, border: `1px solid ${rood ? "#fecaca" : T.line2}` }}>
       {children}
     </button>
+  );
+}
+
+/** Een paar keuzes naast elkaar waarvan er altijd precies een aan staat. */
+export function Segment<K extends string>({ label, opties, gekozen, kies, uit = false }: {
+  label: string; opties: { id: K; label: string; kleur?: string }[]; gekozen: K; kies: (id: K) => void; uit?: boolean;
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid gap-1 p-1" style={{ gridTemplateColumns: `repeat(${opties.length}, minmax(0, 1fr))`, backgroundColor: T.ink(0.06), borderRadius: 14 }}>
+      {opties.map((o) => {
+        const aan = gekozen === o.id;
+        return (
+          <button key={o.id} type="button" disabled={uit} aria-pressed={aan} onClick={() => kies(o.id)} className="px-1 text-[13px] font-semibold truncate disabled:opacity-50" style={{ minHeight: 38, borderRadius: 10, backgroundColor: aan ? T.paper : "transparent", color: aan ? o.kleur ?? T.navy : T.ink(0.65), boxShadow: aan ? "0 1px 4px rgba(0,19,55,0.15)" : undefined }}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

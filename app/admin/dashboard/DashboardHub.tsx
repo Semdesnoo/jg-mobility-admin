@@ -19,7 +19,6 @@ import {
   TrendingDown,
   BarChart2,
   Search,
-  Pencil,
   CheckCircle2,
   Package,
   Wallet,
@@ -27,8 +26,6 @@ import {
   AlertTriangle,
   Clock,
   ImageOff,
-  Eye,
-  EyeOff,
   TrendingUp,
   Cpu,
   Bell,
@@ -38,7 +35,8 @@ import {
   X,
   StickyNote,
 } from "lucide-react";
-import DeleteButton from "./DeleteButton";
+import VoorraadContent, { maandenTotApk, standtijdDagen } from "./VoorraadContent";
+import { Lijst, Rij } from "./Administratie";
 import Dropdown from "./Dropdown";
 import SnelZoeken from "./SnelZoeken";
 import KlantenContent from "./KlantenContent";
@@ -70,7 +68,7 @@ import { parseDatum } from "@/lib/factuur-periode";
 
 type Tab = "dashboard" | "voorraad" | "cosignatie" | "social" | "dealerfotos" | "facturen" | "calculator" | "klanten" | "afspraken" | "inkoop" | "inruil" | "statistieken" | "merkanalyse" | "boekhouding" | "inkoopfacturen" | "inkoopverklaring" | "molibox" | "email" | "verkopers" | "aanvragen" | "taxatieaanvragen" | "contracten";
 
-type Auto = {
+export type Auto = {
   id: number;
   slug: string;
   merk: string;
@@ -78,6 +76,7 @@ type Auto = {
   bouwjaar: number;
   km: number;
   brandstof: string;
+  versie?: string;
   prijs: number;
   verkocht: boolean;
   gereserveerd?: boolean;
@@ -268,30 +267,6 @@ function StatCard({
 }
 
 // ── Hulp: standtijd & aandachtspunten ──────────────────────────
-const MS_PER_DAG = 86_400_000;
-
-function standtijdDagen(auto: Auto): number | null {
-  if (!auto.toegevoegd_op) return null;
-  const d = new Date(auto.toegevoegd_op);
-  if (isNaN(d.getTime())) return null;
-  return Math.max(0, Math.round((Date.now() - d.getTime()) / MS_PER_DAG));
-}
-
-// APK staat er in twee smaken in: "MM-JJJJ" (RDW-lookup) en "DD-MM-JJJJ" (handmatig
-// ingevuld). Geeft het aantal maanden tot verval terug, of null als het onbekend is.
-function maandenTotApk(apk: string | undefined): number | null {
-  if (!apk || apk === "Onbekend") return null;
-  const kort = apk.match(/^(\d{1,2})-(\d{4})$/);          // MM-JJJJ
-  const lang = apk.match(/^\d{1,2}-(\d{1,2})-(\d{4})$/);  // DD-MM-JJJJ
-  const m = kort ?? lang;
-  if (!m) return null;
-  const maand = parseInt(m[1]);
-  const jaar = parseInt(m[2]);
-  if (isNaN(maand) || isNaN(jaar) || maand < 1 || maand > 12) return null;
-  const nu = new Date();
-  return (jaar - nu.getFullYear()) * 12 + (maand - (nu.getMonth() + 1));
-}
-
 type Aandachtspunt = { auto: Auto; reden: string; kleur: string; icon: React.ComponentType<IconProps> };
 
 // Alles wat een auto in de weg staat om te verkopen, op één hoop.
@@ -444,8 +419,8 @@ function Zijbalk({
 }
 
 
-export default function DashboardHub() {
-  const [tab, setTab] = useState<Tab>("dashboard");
+export default function DashboardHub({ begin }: { begin: Tab }) {
+  const [tab, setTab] = useState<Tab>(begin);
   // Mobiel: de zijbalk zit standaard verstopt en schuift als lade open.
   // Op desktop staat de zijbalk altijd vast; deze vlag doet daar niets.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -592,7 +567,6 @@ export default function DashboardHub() {
             beschikbaar={beschikbaar}
             verkocht={verkocht}
             lastRefresh={lastRefresh}
-            refresh={refresh}
             onTab={gaNaarTab}
             teBetalen={teBetalen}
           />
@@ -688,7 +662,6 @@ function DashboardContent({
   beschikbaar,
   verkocht,
   lastRefresh,
-  refresh,
   onTab,
   teBetalen,
 }: {
@@ -696,11 +669,9 @@ function DashboardContent({
   beschikbaar: Auto[];
   verkocht: Auto[];
   lastRefresh: Date;
-  refresh: () => void;
   onTab: (t: Tab) => void;
   teBetalen: TeBetalen | null;
 }) {
-  // Prijs- en statusbewerking zitten in VoorraadTabel — hier alleen het totaal.
   const totaalWaarde = beschikbaar.reduce((s, a) => s + a.prijs, 0);
 
   // Tijdsgebonden begroeting maakt van het Dashboard een echte startpagina.
@@ -792,544 +763,16 @@ function DashboardContent({
               <Plus size={12} /> Nieuwe auto
             </Link>
           </div>
-          <VoorraadTabel autos={autos} refresh={refresh} compact alleenLezen toon="voorraad" />
+          <Lijst>
+            {[...beschikbaar]
+              .sort((a, b) => (b.toegevoegd_op ?? "").localeCompare(a.toegevoegd_op ?? ""))
+              .slice(0, 8)
+              .map((a) => (
+                <Rij key={a.id} foto={a.fotos?.[0]} titel={`${a.merk} ${a.model}`} sub={[a.bouwjaar, `${a.km.toLocaleString("nl-NL")} km`, a.kenteken].filter(Boolean).join(" · ")} bedrag={prijsTekst(a.prijs, a.prijsExclBtw)} rechts={a.gereserveerd ? "Gereserveerd" : "Te koop"} open={false} onClick={() => onTab("voorraad")} />
+              ))}
+          </Lijst>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ── Compacte voorraadtabel ──────────────────────────────────────
-type SorteerVeld = "auto" | "bouwjaar" | "km" | "prijs" | "standtijd";
-
-/**
- * Duimnagel van een auto, met terugval.
- *
- * Levert de opslag de foto niet, dan verschijnt hetzelfde vlakje als bij een auto zonder
- * foto's in plaats van het kapotte-plaatje icoontje van de browser. Waaróm hij niet laadt
- * staat in de melding bovenaan de pagina; hier hoort alleen dat het er netjes uitziet.
- */
-function Duimnagel({ src, sizes = "48px" }: { src?: string; sizes?: string }) {
-  const [mislukt, setMislukt] = useState(false);
-  if (!src || mislukt) {
-    return (
-      <div className="w-full h-full flex items-center justify-center">
-        <ImageOff size={12} style={{ color: "rgba(255,255,255,0.3)" }} />
-      </div>
-    );
-  }
-  return (
-    <Image src={src} alt="" fill sizes={sizes} className="object-cover" onError={() => setMislukt(true)} />
-  );
-}
-
-function statusVan(a: Auto): "beschikbaar" | "gereserveerd" | "verkocht" {
-  if (a.verkocht) return "verkocht";
-  if (a.gereserveerd) return "gereserveerd";
-  return "beschikbaar";
-}
-
-const STATUS_STIJL: Record<string, { bg: string; color: string; label: string }> = {
-  beschikbaar:  { bg: "#dcfce7", color: "#15803d", label: "Beschikbaar" },
-  gereserveerd: { bg: "#fef3c7", color: "#b45309", label: "Gereserveerd" },
-  verkocht:     { bg: "#e0e7ff", color: "#3730a3", label: "Verkocht" },
-};
-
-// Korte labels: drie knoppen naast elkaar passen niet met de volledige woorden.
-const STATUS_KORT: Record<string, string> = {
-  beschikbaar: "Beschikb.",
-  gereserveerd: "Geres.",
-  verkocht: "Verkocht",
-};
-const STATUS_BREEDTE = 230;
-
-/**
- * Breedte van de actiekolom, in de kop én in de rij hetzelfde.
- *
- * Drie icoonknoppen naast elkaar (verbergen, bewerken, verwijderen), elk ~38px
- * plus de tussenruimte. Houd dit gelijk aan de klasse `md:w-[140px]` op de rij.
- */
-const ACTIE_BREEDTE = 140;
-
-/** Kolommen mogen niet krimpen: doen ze dat wel, dan krimpen kop en rij verschillend
- *  (een kop als "STANDTIJD" is nu eenmaal breder dan "4 dgn") en loopt het scheef. */
-const VAST = { flexShrink: 0 } as const;
-
-/** Sorteerbare kolomkop. Buiten de tabel gedefinieerd zodat React hem niet bij
- *  elke render als nieuw componenttype ziet (dat remount de hele kop). */
-function SorteerKop({
-  veld, label, actief, oplopend, rechts = false, midden = false, onClick,
-}: {
-  veld: SorteerVeld;
-  label: string;
-  actief: boolean;
-  oplopend: boolean;
-  rechts?: boolean;
-  midden?: boolean;
-  onClick: (veld: SorteerVeld) => void;
-}) {
-  return (
-    <button
-      onClick={() => onClick(veld)}
-      className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider transition-all hover:opacity-70 ${rechts ? "ml-auto" : ""} ${midden ? "mx-auto" : ""}`}
-      style={{ color: actief ? "#001337" : "rgba(0,19,55,0.4)", fontFamily: "var(--font-inter)" }}
-    >
-      {label}
-      {actief && <span style={{ fontSize: 8 }}>{oplopend ? "▲" : "▼"}</span>}
-    </button>
-  );
-}
-
-function VoorraadTabel({
-  autos: alleAutos,
-  refresh,
-  compact = false,
-  alleenLezen = false,
-  toon = "voorraad",
-}: {
-  autos: Auto[];
-  refresh: () => void;
-  compact?: boolean;
-  /** Dashboard-modus: alleen kijken, niets aanpassen. */
-  alleenLezen?: boolean;
-  /** Welke map: wat er nu staat, of wat verkocht is. Nooit door elkaar. */
-  toon?: "voorraad" | "verkocht";
-}) {
-  // Gereserveerde auto's staan er fysiek nog, dus die vallen onder voorraad.
-  const autos = alleAutos.filter((a) => (toon === "verkocht" ? a.verkocht : !a.verkocht));
-  const [zoek, setZoek] = useState("");
-  const [merk, setMerk] = useState("");
-  const [brandstof, setBrandstof] = useState("");
-  const [maxPrijs, setMaxPrijs] = useState("");
-  const [status, setStatus] = useState("");
-  const [kaarten, setKaarten] = useState(false);
-  const [sorteer, setSorteer] = useState<SorteerVeld>("standtijd");
-  // Oplopende standtijd = kortst op voorraad bovenaan, oftewel de nieuwste auto's eerst.
-  const [oplopend, setOplopend] = useState(true);
-  // Alles bewerken loopt via de Bewerken-knop naar de bewerkpagina. Alleen de
-  // status kan hier direct om — dat is de handeling die je het vaakst doet.
-  const [statusBezig, setStatusBezig] = useState<number | null>(null);
-  const { vraag, vraagTekst } = useDialoog();
-
-  const zetStatus = async (id: number, status: "beschikbaar" | "gereserveerd" | "verkocht") => {
-    // Zet de auto in de vraag bij naam, zodat je in een lange lijst ziet welke rij je omzet.
-    const auto = autos.find((a) => a.id === id);
-    const naam = auto
-      ? `${auto.merk} ${auto.model}${auto.kenteken ? ` (${auto.kenteken})` : ""}`
-      : "Deze auto";
-
-    if (status === "gereserveerd" && !(await vraag({
-      titel: `${naam} reserveren?`,
-      tekst: "De auto blijft gewoon in de voorraad staan en krijgt op de website het label Gereserveerd. Je kunt de status later terugzetten.",
-      bevestig: "Reserveren",
-    }))) return;
-
-    if (status === "verkocht" && !(await vraag({
-      titel: `${naam} op verkocht zetten?`,
-      tekst: "De auto verhuist naar het overzicht Verkocht en krijgt op de website het label Verkocht. Als verkoopdatum wordt vandaag genoteerd. Je kunt de status later terugzetten.",
-      bevestig: "Verkocht melden",
-    }))) return;
-
-    // Waarvoor hij werkelijk wegging. Dit is het enige moment waarop je het zeker weet, en
-    // het is het getal waarop de taxatietool zichzelf ijkt: zonder verkoopprijzen blijft
-    // die rekenen met een aanname in plaats van met wat er bij JG in het echt gebeurt.
-    //
-    // Overslaan mag. Weet je het bedrag nu niet, dan gaat de auto gewoon op verkocht en
-    // staat hij op het Prijsgeheugen in het rijtje "waarvoor zijn deze weggegaan?".
-    // Liever een gat dan de vraagprijs die stilzwijgend als verkoopprijs wordt geboekt —
-    // dan meet je je eigen aanname en denk je dat je nooit zakt.
-    let verkoopprijs = 0;
-    if (status === "verkocht") {
-      const ingevuld = await vraagTekst({
-        titel: "Voor welk bedrag is hij weggegaan?",
-        tekst:
-          "Alleen de auto zelf — zonder garantie, extra's of afleverkosten. Hiermee leert de taxatietool wat jouw auto's in het echt opbrengen.\n\nWeet je het nu niet? Klik Annuleren; je kunt het later invullen bij Inkoop & Taxatie → Prijsgeheugen.",
-        plaats: auto?.prijs ? String(auto.prijs) : "0",
-        beginwaarde: auto?.prijs ? String(auto.prijs) : "",
-        bevestig: "Vastleggen",
-      });
-      verkoopprijs = ingevuld ? parseInt(ingevuld.replace(/\D/g, "")) || 0 : 0;
-    }
-
-    setStatusBezig(id);
-    try {
-      await fetch(`/api/admin/autos/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(verkoopprijs > 0 ? { status, verkoopprijs } : { status }),
-      });
-      refresh();
-    } finally {
-      setStatusBezig(null);
-    }
-  };
-
-  // Uit de etalage halen of terugzetten. Geen "weet je het zeker?": één klik erheen,
-  // dezelfde klik terug, en de rij laat meteen zien hoe hij er nu bij staat.
-  const zetVerborgen = async (id: number, verborgen: boolean) => {
-    setStatusBezig(id);
-    try {
-      await fetch(`/api/admin/autos/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verborgen }),
-      });
-      refresh();
-    } finally {
-      setStatusBezig(null);
-    }
-  };
-
-  // Streepjes tellen niet mee: een kenteken wordt met en zonder getypt.
-  const term = zoek.trim().toLowerCase().replace(/-/g, "");
-  const gefilterd = autos.filter(
-    (a) =>
-      (!merk || a.merk === merk) &&
-      (!brandstof || a.brandstof === brandstof) &&
-      (!maxPrijs || a.prijs <= Number(maxPrijs)) &&
-      (!status || statusVan(a) === status) &&
-      `${a.merk} ${a.model} ${a.bouwjaar} ${a.brandstof} ${a.kenteken ?? ""} ${a.vin ?? ""}`.toLowerCase().replace(/-/g, "").includes(term)
-  );
-  const filterAan = !!(term || merk || brandstof || maxPrijs || status);
-  const keuzes = (veld: "merk" | "brandstof", leeg: string) => [
-    { value: "", label: leeg },
-    ...[...new Set(autos.map((a) => a[veld]))].filter(Boolean).sort().map((v) => ({ value: v, label: v })),
-  ];
-  const wisFilters = () => { setZoek(""); setMerk(""); setBrandstof(""); setMaxPrijs(""); setStatus(""); };
-
-  const gesorteerd = [...gefilterd].sort((a, b) => {
-    const richting = oplopend ? 1 : -1;
-    switch (sorteer) {
-      case "auto":     return richting * `${a.merk} ${a.model}`.localeCompare(`${b.merk} ${b.model}`);
-      case "bouwjaar": return richting * (a.bouwjaar - b.bouwjaar);
-      case "km":       return richting * (a.km - b.km);
-      case "prijs":    return richting * (a.prijs - b.prijs);
-      case "standtijd": {
-        const da = standtijdDagen(a);
-        const db = standtijdDagen(b);
-        // Onbekende standtijd zakt altijd naar beneden — een auto zonder
-        // toevoegdatum is niet "de nieuwste", die weten we simpelweg niet.
-        if (da === null && db === null) return 0;
-        if (da === null) return 1;
-        if (db === null) return -1;
-        return richting * (da - db);
-      }
-    }
-  });
-
-  const lijst = compact ? gesorteerd.slice(0, 8) : gesorteerd;
-
-  const sorteerOp = (veld: SorteerVeld) => {
-    if (sorteer === veld) setOplopend((o) => !o);
-    else { setSorteer(veld); setOplopend(false); }
-  };
-
-  return (
-    <div style={{ backgroundColor: "#ffffff", border: "1px solid rgba(0,19,55,0.07)", borderRadius: "var(--radius-card)", boxShadow: "0 1px 2px rgba(0,19,55,0.04), 0 8px 24px -16px rgba(0,19,55,0.18)", overflow: compact ? "hidden" : undefined }}>
-      {/* Zoeken + filteren — op het dashboard overbodig, daar is het een overzicht */}
-      <div
-        className={`px-4 py-3 flex-col md:flex-row md:items-center gap-3 ${compact ? "hidden" : "flex"}`}
-        style={{ borderBottom: "1px solid rgba(0,19,55,0.07)" }}
-      >
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <Search size={13} style={{ color: "rgba(0,19,55,0.62)", flexShrink: 0 }} />
-          <input
-            value={zoek}
-            onChange={(e) => setZoek(e.target.value)}
-            placeholder="Zoek op merk, model, jaar, kenteken of VIN..."
-            className="flex-1 min-w-0 text-sm outline-none bg-transparent"
-            style={{ color: "#001337", fontFamily: "var(--font-inter)" }}
-          />
-        </div>
-        <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-          {gefilterd.length} van {autos.length}
-        </span>
-      </div>
-      {!compact && (
-        <div className="grid grid-cols-2 md:flex md:flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: "1px solid rgba(0,19,55,0.07)" }}>
-          <div className="md:w-[170px]"><Dropdown value={merk} onChange={setMerk} options={keuzes("merk", "Elk merk")} className="px-3 py-2" /></div>
-          <div className="md:w-[170px]"><Dropdown value={brandstof} onChange={setBrandstof} options={keuzes("brandstof", "Elke brandstof")} className="px-3 py-2" /></div>
-          <div className="md:w-[150px]">
-            <Dropdown
-              value={maxPrijs}
-              onChange={setMaxPrijs}
-              options={[{ value: "", label: "Elke prijs" }, ...[5000, 10000, 15000, 20000, 30000].map((p) => ({ value: String(p), label: `Tot €${p.toLocaleString("nl-NL")}` }))]}
-              className="px-3 py-2"
-            />
-          </div>
-          {toon === "voorraad" && (
-            <div className="md:w-[160px]">
-              <Dropdown value={status} onChange={setStatus} options={[{ value: "", label: "Elke status" }, { value: "beschikbaar", label: "Beschikbaar" }, { value: "gereserveerd", label: "Gereserveerd" }]} className="px-3 py-2" />
-            </div>
-          )}
-          {filterAan && (
-            <button type="button" onClick={wisFilters} className="px-3 py-2 text-sm font-semibold" style={{ color: "#1d4ed8" }}>Wis filters</button>
-          )}
-          <button type="button" onClick={() => setKaarten((k) => !k)} className="px-4 py-2 text-sm font-semibold md:ml-auto" style={{ backgroundColor: "#e8eef9", color: "#001337" }}>
-            {kaarten ? "Toon lijst" : "Toon kaarten"}
-          </button>
-        </div>
-      )}
-
-      {/* Kolomkoppen — alleen op desktop, mobiel wordt het een lijst.
-          De datakolommen (jaar t/m status) zijn gecentreerd en zitten in het midden:
-          na de auto-naam duwt een flex-spacer het datablok naar het midden, de acties
-          blijven rechts. */}
-      <div
-        className={`hidden ${kaarten ? "" : "md:flex"} items-center gap-3 px-4 py-2`}
-        style={{ borderBottom: "1px solid rgba(0,19,55,0.07)", backgroundColor: "#fafbfc" }}
-      >
-        <div style={{ width: 48, ...VAST }} />
-        <div style={{ width: 220, ...VAST }}><SorteerKop veld="auto" label="Auto" actief={sorteer === "auto"} oplopend={oplopend} onClick={sorteerOp} /></div>
-        <div className="flex-1" />
-        <div style={{ width: 64, ...VAST }} className="flex justify-center"><SorteerKop veld="bouwjaar" label="Jaar" actief={sorteer === "bouwjaar"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
-        <div style={{ width: 90, ...VAST }} className="flex justify-center"><SorteerKop veld="km" label="Km" actief={sorteer === "km"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
-        <div style={{ width: 84, ...VAST }} className="flex justify-center"><SorteerKop veld="standtijd" label="Standtijd" actief={sorteer === "standtijd"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
-        <div style={{ width: 100, ...VAST }} className="flex justify-center"><SorteerKop veld="prijs" label="Prijs" actief={sorteer === "prijs"} oplopend={oplopend} midden onClick={sorteerOp} /></div>
-        <div style={{ width: STATUS_BREEDTE, ...VAST }} className="flex justify-center">
-          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>Status</p>
-        </div>
-        <div className="flex-1" />
-        {!alleenLezen && <div style={{ width: ACTIE_BREEDTE, ...VAST }} />}
-      </div>
-
-      {/* Rijen */}
-      {lijst.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16">
-          <Car size={32} style={{ color: "rgba(0,19,55,0.1)" }} />
-          <p className="text-sm font-bold mt-3" style={{ fontFamily: "var(--font-playfair)", color: "#001337" }}>
-            {autos.length === 0 ? "Nog geen auto's" : "Geen auto's gevonden"}
-          </p>
-          {filterAan && (
-            <p className="text-[11px] mt-1" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-              Pas de filters aan of wis ze
-            </p>
-          )}
-        </div>
-      ) : kaarten ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 p-3">
-          {lijst.map((a) => (
-            <Link key={a.id} href={`/admin/auto-bewerken/${a.id}`} className="p-2 transition-colors hover:bg-[#edf2fb]" style={{ border: "1px solid rgba(0,19,55,0.08)", borderRadius: "var(--radius-card)", color: "#001337" }}>
-              <div className="relative overflow-hidden" style={{ aspectRatio: "16 / 10", borderRadius: 12, backgroundColor: "#001337" }}>
-                <Duimnagel src={a.fotos?.[0]} sizes="(max-width: 640px) 100vw, 320px" />
-                <span className="absolute left-2 top-2 px-2.5 py-1 text-xs font-semibold" style={{ borderRadius: 999, backgroundColor: STATUS_STIJL[statusVan(a)].bg, color: STATUS_STIJL[statusVan(a)].color }}>
-                  {a.verborgen ? "Verborgen" : STATUS_STIJL[statusVan(a)].label}
-                </span>
-              </div>
-              <div className="px-1.5 pt-2.5 pb-1">
-                <p className="text-[15px] font-semibold truncate">{a.merk} {a.model}</p>
-                <p className="text-[13px] truncate" style={{ color: "rgba(0,19,55,0.62)" }}>{a.bouwjaar}, {a.km.toLocaleString("nl-NL")} km, {a.brandstof}</p>
-                <p className="flex items-baseline justify-between mt-2">
-                  <span className="text-[17px] font-semibold">{prijsTekst(a.prijs, a.prijsExclBtw)}</span>
-                  <span className="text-[13px]" style={{ color: "rgba(0,19,55,0.62)" }}>{standtijdDagen(a) ?? "?"} dagen</span>
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        lijst.map((auto) => {
-          const st = statusVan(auto);
-          const dagen = standtijdDagen(auto);
-          const lang = dagen != null && dagen >= 90;
-          return (
-            <div
-              key={auto.id}
-              className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 px-4 py-2.5 transition-all hover:bg-slate-50 last:rounded-b-[18px]"
-              style={{ borderBottom: "1px solid rgba(0,19,55,0.05)" }}
-            >
-              {/* Foto + naam. Op desktop lost md:contents de wrapper op zodat foto en
-                  naam directe flex-kinderen van de rij worden — gelijk aan de koprij. */}
-              <div className="flex items-center gap-3 md:contents">
-                <div
-                  className="relative flex-shrink-0 overflow-hidden"
-                  style={{ width: 48, height: 34, backgroundColor: "#001337", borderRadius: 6, opacity: auto.verborgen ? 0.4 : 1, ...VAST }}
-                >
-                  <Duimnagel src={auto.fotos?.[0]} />
-                </div>
-
-                {/* Naam — platte tekst; bewerken loopt via de knop rechts. Vaste breedte
-                    op desktop (gelijk aan de kop), zodat de datakolommen erna netjes
-                    uitlijnen. */}
-                <div className="flex-1 min-w-0 md:flex-none md:w-[220px]">
-                  <p className="text-sm font-bold flex items-center gap-2 min-w-0" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
-                    <span className="truncate" style={{ opacity: auto.verborgen ? 0.45 : 1 }}>
-                      {auto.merk} {auto.model}
-                    </span>
-                    {/* Zonder dit label ziet een verborgen auto er precies zo uit als de rest,
-                        en vraag je je over een week af waarom hij niet op de site staat. */}
-                    {auto.verborgen && (
-                      <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider flex-shrink-0"
-                        style={{ backgroundColor: "rgba(0,19,55,0.07)", color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}
-                      >
-                        <EyeOff size={9} /> Verborgen
-                      </span>
-                    )}
-                  </p>
-                  <p className="md:hidden text-[11px]" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                    {auto.bouwjaar} · {auto.km.toLocaleString("nl-NL")} km · {auto.brandstof}
-                  </p>
-                  {/* Kenteken + VIN: intern kenmerk, staat hier zodat je hem kunt overnemen
-                      zonder de auto te openen. Verschijnt alleen als hij is ingevuld. */}
-                  {(auto.kenteken || auto.vin) && (
-                    <p
-                      className="text-[10px] truncate select-text"
-                      style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)", letterSpacing: "0.03em" }}
-                      title={[auto.kenteken, auto.vin].filter(Boolean).join(" · ")}
-                    >
-                      {[auto.kenteken, auto.vin].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Spacer duwt het datablok naar het midden (desktop). */}
-              <div className="hidden md:block flex-1" />
-
-              {/* Kolommen — desktop, gecentreerd en op dezelfde breedtes als de kop */}
-              <p className="hidden md:block text-xs text-center" style={{ width: 64, ...VAST, color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                {auto.bouwjaar}
-              </p>
-              <p className="hidden md:block text-xs text-center" style={{ width: 90, ...VAST, color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-                {auto.km.toLocaleString("nl-NL")}
-              </p>
-              <p
-                className="hidden md:block text-xs font-semibold text-center"
-                style={{ width: 84, ...VAST, color: lang ? "#b45309" : "rgba(0,19,55,0.55)", fontFamily: "var(--font-inter)" }}
-              >
-                {dagen != null ? `${dagen} dgn` : "—"}
-              </p>
-
-              {/* Prijs — bij een bedrijfswagen het bedrag zonder btw, net als op de website,
-                  zodat je hier hetzelfde getal leest als wat de klant ziet. */}
-              <p className="hidden md:block text-sm font-bold text-center" style={{ width: 100, ...VAST, color: "#001337", fontFamily: "var(--font-playfair)" }}>
-                {prijsTekst(auto.prijs, auto.prijsExclBtw)}
-              </p>
-
-              {/* Status — klikbaar: dit is de handeling die het vaakst nodig is */}
-              <div style={{ width: STATUS_BREEDTE, ...VAST }} className="hidden md:flex items-center justify-center gap-1">
-                {alleenLezen ? (
-                  <span
-                    className="inline-block px-2 py-1 text-[10px] font-semibold uppercase tracking-wide"
-                    style={{ fontFamily: "var(--font-inter)", backgroundColor: STATUS_STIJL[st].bg, color: STATUS_STIJL[st].color }}
-                  >
-                    {STATUS_STIJL[st].label}
-                  </span>
-                ) : (
-                  (["beschikbaar", "gereserveerd", "verkocht"] as const).map((s) => {
-                    const actief = st === s;
-                    return (
-                      <button
-                        key={s}
-                        onClick={() => !actief && zetStatus(auto.id, s)}
-                        disabled={statusBezig === auto.id}
-                        title={`Markeer als ${STATUS_STIJL[s].label}`}
-                        className="px-2 py-1 text-[9px] font-bold uppercase tracking-wide transition-all hover:opacity-80 disabled:opacity-40"
-                        style={{
-                          fontFamily: "var(--font-inter)",
-                          backgroundColor: actief ? STATUS_STIJL[s].bg : "transparent",
-                          color: actief ? STATUS_STIJL[s].color : "rgba(0,19,55,0.3)",
-                          border: `1px solid ${actief ? STATUS_STIJL[s].color : "rgba(0,19,55,0.12)"}`,
-                          cursor: actief ? "default" : "pointer",
-                        }}
-                      >
-                        {STATUS_KORT[s]}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Mobiel: prijs + status op één regel */}
-              <div className="md:hidden flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-bold" style={{ color: "#001337", fontFamily: "var(--font-playfair)" }}>
-                  {prijsTekst(auto.prijs, auto.prijsExclBtw)}
-                </span>
-                {alleenLezen ? (
-                  <span
-                    className="px-1.5 py-0.5 text-[9px] font-semibold uppercase"
-                    style={{ backgroundColor: STATUS_STIJL[st].bg, color: STATUS_STIJL[st].color, fontFamily: "var(--font-inter)" }}
-                  >
-                    {STATUS_STIJL[st].label}
-                  </span>
-                ) : (
-                  (["beschikbaar", "gereserveerd", "verkocht"] as const).map((s) => {
-                    const actief = st === s;
-                    return (
-                      <button
-                        key={s}
-                        onClick={() => !actief && zetStatus(auto.id, s)}
-                        disabled={statusBezig === auto.id}
-                        className="px-2 py-1 text-[9px] font-bold uppercase transition-all disabled:opacity-40"
-                        style={{
-                          fontFamily: "var(--font-inter)",
-                          backgroundColor: actief ? STATUS_STIJL[s].bg : "transparent",
-                          color: actief ? STATUS_STIJL[s].color : "rgba(0,19,55,0.3)",
-                          border: `1px solid ${actief ? STATUS_STIJL[s].color : "rgba(0,19,55,0.12)"}`,
-                        }}
-                      >
-                        {STATUS_KORT[s]}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Spacer tussen status en acties (desktop), zodat de acties rechts blijven. */}
-              <div className="hidden md:block flex-1" />
-
-              {/* Acties — icoonknoppen: verbergen, bewerken (potlood), verwijderen (prullenbak).
-                  Vaste breedte op desktop, gelijk aan ACTIE_BREEDTE in de kop. */}
-              {!alleenLezen && (
-                <div className="flex items-center gap-1.5 flex-wrap w-full md:w-[140px] md:flex-none md:flex-nowrap md:justify-end">
-                  {/* Uit de etalage halen. De auto blijft hier gewoon staan met al zijn
-                      gegevens; alleen de website slaat hem over. */}
-                  <button
-                    type="button"
-                    onClick={() => zetVerborgen(auto.id, !auto.verborgen)}
-                    disabled={statusBezig === auto.id}
-                    title={
-                      auto.verborgen
-                        ? "Verborgen — klik om hem weer op de website te zetten"
-                        : "Staat op de website — klik om hem te verbergen"
-                    }
-                    aria-label={auto.verborgen ? "Weer op de website zetten" : "Verbergen van de website"}
-                    className="inline-flex items-center justify-center transition-all hover:-translate-y-0.5 disabled:opacity-40"
-                    style={{
-                      width: 38,
-                      height: 38,
-                      border: `1px solid ${auto.verborgen ? "rgba(0,19,55,0.3)" : "rgba(0,19,55,0.15)"}`,
-                      backgroundColor: auto.verborgen ? "rgba(0,19,55,0.06)" : "#ffffff",
-                      color: auto.verborgen ? "#001337" : "rgba(0,19,55,0.45)",
-                    }}
-                  >
-                    {auto.verborgen ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                  <Link
-                    href={`/admin/auto-bewerken/${auto.id}`}
-                    aria-label="Bewerken"
-                    title="Bewerken"
-                    className="inline-flex items-center justify-center transition-all hover:-translate-y-0.5"
-                    style={{ width: 38, height: 38, backgroundColor: "#001337", color: "#ffffff", borderRadius: "var(--radius-control)" }}
-                  >
-                    <Pencil size={15} />
-                  </Link>
-                  <DeleteButton id={auto.id} naam={`${auto.merk} ${auto.model}`} />
-                </div>
-              )}
-            </div>
-          );
-        })
-      )}
-
-      {compact && (
-        <p className="px-4 py-2.5 text-[11px] text-center" style={{ color: "rgba(0,19,55,0.62)", fontFamily: "var(--font-inter)" }}>
-          {gesorteerd.length > lijst.length
-            ? `Nog ${gesorteerd.length - lijst.length} auto's — aanpassen doe je in de Auto Voorraad tab`
-            : "Aanpassen doe je in de Auto Voorraad tab"}
-        </p>
-      )}
     </div>
   );
 }
@@ -1976,86 +1419,6 @@ function AandachtWidget({ beschikbaar }: { beschikbaar: Auto[] }) {
 
 // Eén pagina, twee gescheiden lijsten. De schakelaar bovenaan bepaalt welke je
 // ziet — voorraad en verkocht lopen nooit door elkaar heen.
-function VoorraadContent({ autos, refresh }: { autos: Auto[]; refresh: () => void }) {
-  const [toon, setToon] = useState<"voorraad" | "verkocht">("voorraad");
-
-  const opVoorraad = autos.filter((a) => !a.verkocht);
-  const verkocht = autos.filter((a) => a.verkocht);
-  const gereserveerd = opVoorraad.filter((a) => a.gereserveerd);
-
-  const subtitel =
-    toon === "voorraad"
-      ? gereserveerd.length > 0
-        ? `${opVoorraad.length} op voorraad · waarvan ${gereserveerd.length} gereserveerd`
-        : `${opVoorraad.length} op voorraad`
-      : `${verkocht.length} verkocht · archief`;
-
-  return (
-    <div>
-      <PageHeader
-        title="Voorraad"
-        subtitle={subtitel}
-        action={
-          <Link
-            href="/admin/auto-toevoegen"
-            className="md:hidden flex items-center gap-2 px-5 py-2.5 text-sm font-semibold transition-all duration-150 hover:-translate-y-0.5"
-            style={{
-              backgroundColor: "#001337",
-              color: "#ffffff",
-              fontFamily: "var(--font-inter)",
-              borderRadius: "var(--radius-control, 10px)",
-              boxShadow: "0 6px 16px -8px rgba(0,19,55,0.5)",
-            }}
-          >
-            <Plus size={14} /> Nieuwe auto
-          </Link>
-        }
-      />
-
-      <div className="p-4 md:p-8">
-        {/* Schakelaar tussen de twee lijsten */}
-        <div className="flex items-center gap-1 mb-5">
-          {([
-            { key: "voorraad", label: "Op voorraad", aantal: opVoorraad.length, icon: Car },
-            { key: "verkocht", label: "Verkocht", aantal: verkocht.length, icon: CheckCircle2 },
-          ] as const).map((w) => {
-            const actief = toon === w.key;
-            const Icon = w.icon;
-            return (
-              <button
-                key={w.key}
-                onClick={() => setToon(w.key)}
-                className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-80"
-                style={{
-                  fontFamily: "var(--font-inter)",
-                  backgroundColor: actief ? "#001337" : "#ffffff",
-                  color: actief ? "#ffffff" : "rgba(0,19,55,0.5)",
-                  border: `1px solid ${actief ? "#001337" : "rgba(0,19,55,0.12)"}`,
-                }}
-              >
-                <Icon size={14} />
-                {w.label}
-                <span
-                  className="px-1.5 py-0.5 text-[10px] font-bold"
-                  style={{
-                    backgroundColor: actief ? "rgba(255,255,255,0.18)" : "rgba(0,19,55,0.06)",
-                    color: actief ? "#ffffff" : "rgba(0,19,55,0.5)",
-                    borderRadius: 999,
-                  }}
-                >
-                  {w.aantal}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <VoorraadTabel autos={autos} refresh={refresh} toon={toon} />
-      </div>
-    </div>
-  );
-}
-
 // ── Facturen ────────────────────────────────────────────────────
 type FactuurRegel = { omschrijving: string; prijs: string };
 

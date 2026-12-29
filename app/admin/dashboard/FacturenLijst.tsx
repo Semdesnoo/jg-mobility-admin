@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Archive, FileText, Pencil, Plus, Trash2, X } from "lucide-react";
 import { T, klein, Empty, Spinner } from "./inkoop/ui";
 import {
-  Blok, Cijfers, DocumentActies, Gegevens, IcoonKnop, Keuzes, Kop, KopKnop, Lijst, MaandGrafiek, Rij, Status, Zoekveld,
+  Blok, Cijfers, DocumentActies, Gegevens, IcoonKnop, Keuzes, Kop, KopKnop, Lijst, MaandGrafiek, Rij, Segment, Status, Zoekveld,
   euro, maandenVan, useAutoFoto,
 } from "./Administratie";
 import Dropdown from "./Dropdown";
@@ -187,13 +187,7 @@ export default function FacturenLijst({ facturen, laden, nieuwste, bezig, onSlui
                         <div className="flex flex-col gap-4">
                           <div>
                             <p className="mb-1.5" style={{ ...klein(), fontWeight: 600 }}>Status</p>
-                            <div className="grid grid-cols-3 gap-1 p-1" style={{ backgroundColor: T.ink(0.06), borderRadius: 14 }}>
-                              {Object.entries(FACTUUR_STATUS).map(([id, st]) => (
-                                <button key={id} type="button" aria-pressed={f.status === id} onClick={() => onStatus(f.id, id)} className="text-[13px] font-semibold" style={{ minHeight: 38, borderRadius: 10, backgroundColor: f.status === id ? T.paper : "transparent", color: f.status === id ? st.color : T.ink(0.65), boxShadow: f.status === id ? "0 1px 4px rgba(0,19,55,0.15)" : undefined }}>
-                                  {st.label}
-                                </button>
-                              ))}
-                            </div>
+                            <Segment label="Status" gekozen={f.status} kies={(id) => onStatus(f.id, id)} opties={Object.entries(FACTUUR_STATUS).map(([id, st]) => ({ id, label: st.label, kleur: st.color }))} />
                           </div>
                           {actiesVoor(f, <>
                             <IcoonKnop label="Factuur bewerken" onClick={() => onBewerk(f)}><Pencil size={15} /></IcoonKnop>
