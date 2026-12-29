@@ -75,6 +75,7 @@ import FotoStatus from "./FotoStatus";
 import GmailWidget from "./GmailWidget";
 import { useDialoog } from "./Dialoog";
 import { prijsTekst } from "@/lib/prijs";
+import { A4_CANVAS } from "@/lib/pdf-a4";
 
 type Tab = "dashboard" | "voorraad" | "cosignatie" | "social" | "dealerfotos" | "facturen" | "calculator" | "klanten" | "afspraken" | "inkoop" | "inruil" | "statistieken" | "merkanalyse" | "boekhouding" | "inkoopfacturen" | "inkoopverklaring" | "molibox" | "email" | "verkopers" | "aanvragen" | "taxatieaanvragen" | "contracten";
 
@@ -2186,8 +2187,8 @@ function genereerFactuurHTML(
 </head>
 <body>
 
-<!-- HEADER: transparant logo op de blauwe balk (balk wordt geforceerd geprint via print-color-adjust) -->
-<div style="width:100%;background-color:#001337;text-align:center;line-height:0;padding:14px 0">
+<!-- HEADER: transparant logo op de blauwe balk; ongelijke padding omdat het logo te laag in zijn plaatje staat (balk wordt geforceerd geprint via print-color-adjust) -->
+<div style="width:100%;background-color:#001337;text-align:center;line-height:0;padding:10.5px 0 17.5px">
   <img src="${logoSrc}" alt="JG Mobility"
        style="height:80px;object-fit:contain;display:inline-block">
 </div>
@@ -2638,7 +2639,7 @@ function FacturenContent() {
             margin: 0,
             filename,
             image: { type: "jpeg", quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
+            html2canvas: A4_CANVAS,
             jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
           }).from(body).output("datauristring");
           document.body.removeChild(iframe);

@@ -31,6 +31,14 @@ body {
   max-width: 100%;
 }
 
+/* Het onzichtbare A4-vel waarop html2pdf de PDF tekent moet breder mogen zijn dan een
+   telefoonscherm; zonder dit kneep de regel hierboven facturen tot schermbreedte. */
+.html2pdf__overlay,
+.html2pdf__container,
+.html2canvas-container {
+  max-width: none;
+}
+
 html {
   scroll-behavior: smooth;
 }

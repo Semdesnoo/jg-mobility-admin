@@ -7,6 +7,7 @@ import {
 } from "./inkoop/ui";
 import { genereerInkoopverklaringHTML, inWoorden } from "@/lib/inkoopverklaring";
 import { useDialoog } from "./Dialoog";
+import { A4_CANVAS } from "@/lib/pdf-a4";
 
 /**
  * Inkoopverklaringen.
@@ -172,7 +173,7 @@ async function downloadPdf(html: string, naam: string) {
       margin: 0,
       filename: naam,
       image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
+      html2canvas: A4_CANVAS,
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
     })
     .from(doc.body)
@@ -197,7 +198,7 @@ async function pdfBase64Van(html: string): Promise<string> {
       .set({
         margin: 0,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
+        html2canvas: A4_CANVAS,
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
       })
       .from(doc.body)

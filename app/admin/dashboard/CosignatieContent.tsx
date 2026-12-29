@@ -9,6 +9,7 @@ import {
 import { useDialoog } from "./Dialoog";
 import { toonBedrag, bedragUit, AUTO_ONDERGRENS } from "@/lib/bedrag";
 import { genereerContractHTML, type ContractGegevens } from "@/lib/consignatie-contract";
+import { A4_CANVAS } from "@/lib/pdf-a4";
 
 type Cosignatie = {
   id: string;
@@ -132,7 +133,7 @@ async function contractNaarPdf(html: string): Promise<string> {
         const dataUri = await html2pdf().set({
           margin: 0,
           image: { type: "jpeg", quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true },
+          html2canvas: A4_CANVAS,
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         }).from(body).output("datauristring");
         frame.remove();
