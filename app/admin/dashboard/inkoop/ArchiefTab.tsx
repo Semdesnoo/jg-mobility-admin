@@ -248,7 +248,7 @@ function TaxatieDetail({ r }: { r: TaxatieRij }) {
           { l: "Verwachte verkoop", v: fmt(r.verwachte_verkoop) },
           // Nieuwe taxaties hebben netto_marge (ná btw); oude alleen geschatte_marge.
           { l: "Marge", v: ber?.netto_marge != null ? fmt(ber.netto_marge) : ber?.geschatte_marge != null ? fmt(ber.geschatte_marge) : "—" },
-          { l: "Gewenste marge", v: `${r.marge}%` },
+          ber?.start_bod != null ? { l: "Openingsbod", v: fmt(ber.start_bod) } : { l: "Gewenste marge", v: `${r.marge}%` },
           { l: "Geschatte kosten", v: fmt(r.kosten) },
           { l: "Koerslijstwaarde", v: ber?.koerslijst_waarde ? fmt(ber.koerslijst_waarde) : "—" },
           { l: "Marktwaarde", v: ber?.markt_waarde ? fmt(ber.markt_waarde) : "—" },

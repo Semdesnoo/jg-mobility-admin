@@ -80,7 +80,11 @@ export async function GET(request: NextRequest) {
     }
 
     const v = voertuig[0];
-    const b = brandstof?.[0];
+    // Een hybride heeft twee regels en de elektrische staat vaak bovenaan. Vermogen en
+    // uitstoot horen bij de verbrandingsmotor.
+    const isStroom = (r: RdwRij) => /elektric/i.test(r.brandstof_omschrijving ?? "");
+    const b = brandstof?.find((r) => !isStroom(r)) ?? brandstof?.[0];
+    const isHybride = !!b && !isStroom(b) && !!brandstof?.some(isStroom);
 
     const bouwjaar = v.datum_eerste_toelating
       ? parseInt(String(v.datum_eerste_toelating).slice(0, 4))
@@ -107,14 +111,15 @@ export async function GET(request: NextRequest) {
     const merk = v.merk ? capitalize(v.merk) : "";
     const model = v.handelsbenaming ?? "";
     const kleur = v.eerste_kleur ? capitalize(v.eerste_kleur) : "";
-    const brandstofOmschrijving = b?.brandstof_omschrijving
-      ? capitalize(b.brandstof_omschrijving)
-      : "";
+    const brandstofOmschrijving = isHybride
+      ? brandstof!.some((r) => r.klasse_hybride_elektrisch_voertuig === "OVC-HEV") ? "Hybride (Plug-in)" : "Hybride"
+      : b && isStroom(b) ? "Elektrisch" : capitalize(b?.brandstof_omschrijving ?? "");
 
     // Vermogen: RDW geeft kW, wij tonen pk (1 kW = 1.3596 pk)
     let vermogen = "";
-    if (b?.nettomaximumvermogen) {
-      const kw = parseFloat(b.nettomaximumvermogen);
+    const kwTekst = b?.nettomaximumvermogen ?? (isHybride ? undefined : b?.netto_max_vermogen_elektrisch);
+    if (kwTekst) {
+      const kw = parseFloat(kwTekst);
       if (!isNaN(kw) && kw > 0) {
         vermogen = `${Math.round(kw * 1.3596)} pk`;
       }

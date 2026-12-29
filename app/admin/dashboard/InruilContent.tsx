@@ -428,6 +428,8 @@ export default function InruilContent({
           vermogen: auto.vermogen,
           bodytype: auto.bodytype,
           catalogusprijs: auto.catalogusprijs,
+          cilinderinhoud: auto.cilinderinhoud,
+          datum_eerste_toelating: auto.datumEersteToelating,
           gewenste_marge: gegevens.marge,
           geschatte_kosten: gegevens.kosten,
           btw_type: gegevens.btwType,

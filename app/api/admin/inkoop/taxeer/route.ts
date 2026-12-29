@@ -3,11 +3,12 @@ import {
   haalVergelijkbaarMarktplaats,
   ontdubbel,
   fitWaarde,
-  zonderUitschieters,
   uitvoeringWoorden,
   type Vergelijkbare,
 } from "@/lib/taxatie-vergelijk";
 import { haalVerkoopfactor } from "@/lib/kalibratie";
+import { maakBod } from "@/lib/inkoopbod";
+import { berekenKoerslijst, weging } from "@/app/admin/dashboard/inkoop/koerslijst";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,29 +29,6 @@ export const maxDuration = 60;
  * het meldde te controleren viel. Zie lib/taxatie-vergelijk.ts.
  */
 
-// ── Koerslijst-waardebepaling (afschrijvingsmodel op de RDW-catalogusprijs) ──
-// Aandeel van de nieuwprijs (incl. BTW/BPM) dat een occasion gemiddeld nog waard is per
-// leeftijd in jaren — benadering van de Nederlandse afschrijvingscurve.
-function retentieFactor(leeftijdJaren: number): number {
-  // Aandeel van de nieuwprijs per leeftijd, incl. de directe nieuw→occasion afschrijving
-  // (index 0 ≈ dit jaar gekentekend). Afgestemd op de huidige, relatief hoge NL-occasionmarkt.
-  const curve = [0.85, 0.78, 0.70, 0.63, 0.57, 0.51, 0.46, 0.42, 0.38, 0.34, 0.30, 0.27, 0.24, 0.21, 0.18, 0.15];
-  if (!Number.isFinite(leeftijdJaren) || leeftijdJaren <= 0) return curve[0];
-  if (leeftijdJaren >= 15) return curve[15];
-  const i = Math.floor(leeftijdJaren);
-  const frac = leeftijdJaren - i;
-  return curve[i] + (curve[i + 1] - curve[i]) * frac;
-}
-
-// Correctie voor kilometerstand t.o.v. het verwachte aantal (~14.000 km/jaar in NL).
-function kmFactor(km: number, leeftijdJaren: number): number {
-  if (!km || km <= 0) return 1.0;
-  const verwacht = Math.max(leeftijdJaren, 0.5) * 14000;
-  const afwijking = km - verwacht; // positief = bovengemiddeld → lagere waarde
-  const pct = -(afwijking / 30000) * 0.06; // ~6% per 30.000 km afwijking
-  return Math.max(0.75, Math.min(1.25, 1 + pct));
-}
-
 export async function POST(req: Request) {
   // Geen AI-sleutel meer nodig: de waarde komt uit getelde advertenties, niet uit een model.
   // De controle hierop stond er nog uit de oude versie en zou de hele taxatie blokkeren.
@@ -61,10 +39,6 @@ export async function POST(req: Request) {
   const bouwjaarNum = Number(bouwjaar);
   const catalogus = Number(body.catalogusprijs) || 0;
   const kostenNum = Number(body.geschatte_kosten) || 0;
-  const margeNum = Number.isFinite(Number(body.gewenste_marge))
-    ? Math.min(90, Math.max(0, Number(body.gewenste_marge)))
-    : 10;
-
   if (!merk || !model || !Number.isInteger(bouwjaarNum) || bouwjaarNum < 1950 || bouwjaarNum > huidigJaar + 1) {
     return Response.json({ error: "Merk, model en een geldig bouwjaar zijn verplicht" }, { status: 400 });
   }
@@ -80,17 +54,21 @@ export async function POST(req: Request) {
   // duurt een seconde, kost niets, en levert getelde auto's op. Zie lib/taxatie-vergelijk.ts.
   const uitvoering = String(body.uitvoering ?? "").trim().toLowerCase();
   const stappen = [
-    { jaarMarge: 1, kmMarge: 25000, tekst: "bouwjaar ±1 jaar, kilometerstand ±25.000" },
-    { jaarMarge: 2, kmMarge: 40000, tekst: "bouwjaar ±2 jaar, kilometerstand ±40.000" },
-    { jaarMarge: 3, kmMarge: 60000, tekst: "bouwjaar ±3 jaar, kilometerstand ±60.000" },
+    { jaarMarge: 1, kmMarge: 30000, tekst: "bouwjaar ±1 jaar, kilometerstand ±30.000" },
+    { jaarMarge: 2, kmMarge: 50000, tekst: "bouwjaar ±2 jaar, kilometerstand ±50.000" },
+    { jaarMarge: 3, kmMarge: 80000, tekst: "bouwjaar ±3 jaar, kilometerstand ±80.000" },
   ];
 
   const kmVoorZoeken = parseInt(String(km)) || 0;
+  // Bij een plug-in noemt het RDW alleen de benzinemotor en de advertentie het totaal.
+  const kw = /plug-in/i.test(String(brandstof ?? "")) ? 0 : Math.round((parseInt(String(body.vermogen)) || 0) / 1.3596);
   const basisvraag = {
     merk, model, bouwjaar: bouwjaarNum, km: kmVoorZoeken,
     brandstof: String(brandstof ?? ""),
     transmissie: String(body.transmissie ?? ""),
     bodytype: String(bodytype ?? ""),
+    kw,
+    cc: Math.round((Number(body.cilinderinhoud) || 0) * 1000),
   };
 
   // Twee bronnen tegelijk. AutoScout24 is bijna volledig dealeraanbod; Marktplaats staat
@@ -102,13 +80,13 @@ export async function POST(req: Request) {
   for (const stap of stappen) {
     zoekbereik = stap.tekst;
     const [as24, mp] = await Promise.all([
-      haalVergelijkbaar({ ...basisvraag, ...stap }, 2).catch(() => []),
+      haalVergelijkbaar({ ...basisvraag, ...stap }, 4).catch(() => []),
       haalVergelijkbaarMarktplaats({ ...basisvraag, ...stap }, 6).catch(() => []),
     ]);
     // Dealers zetten hun voorraad op allebei de sites. Zonder ontdubbelen telt zo'n auto
     // dubbel en weegt juist die dealer twee keer zo zwaar.
     alle = ontdubbel([...as24, ...mp]);
-    if (alle.length >= 8) break;
+    if (alle.length >= 12) break;
   }
 
   // Welke uitvoeringen zitten er in dit aanbod? Daarmee kan het scherm een keuzelijst tonen
@@ -132,14 +110,17 @@ export async function POST(req: Request) {
   }
 
   const nu = new Date();
-  const leeftijdMnd = Math.max(0, (nu.getFullYear() - bouwjaarNum) * 12 + nu.getMonth() + 1 - 6);
+  // Het RDW weet de dag van eerste toelating ("20220428"); zonder die datum het midden van het jaar.
+  const toelating = String(body.datum_eerste_toelating ?? "").replace(/\D/g, "");
+  const maand = toelating.startsWith(String(bouwjaarNum)) ? Number(toelating.slice(4, 6)) || 6 : 6;
+  const leeftijdMnd = Math.max(0, (nu.getFullYear() - bouwjaarNum) * 12 + nu.getMonth() + 1 - maand);
 
   // De verwachte verkoopprijs hoort op DEALERaanbod. Jij zet hem straks zelf op je terrein
   // en dat is de prijs waar jij tegen concurreert. Zijn er te weinig dealerauto's, dan
   // pakken we alles — dan is een ruwere schatting beter dan geen.
   const dealers = gebruikt.filter((r) => r.handelaar);
-  const schoon = zonderUitschieters(dealers.length >= 6 ? dealers : gebruikt);
-  const fit = fitWaarde(schoon, kmVoorZoeken, leeftijdMnd);
+  const schoon = dealers.length >= 6 ? dealers : gebruikt;
+  const fit = fitWaarde(schoon, { km: kmVoorZoeken, leeftijdMnd, kw, nieuwprijs: catalogus });
   const live = !!fit;
 
   // Wat particulieren vragen is een ander getal, en het hoort in het gesprek: dát is wat
@@ -151,14 +132,8 @@ export async function POST(req: Request) {
       ? Math.round(particulieren.reduce((s2, r) => s2 + r.prijs, 0) / particulieren.length)
       : 0;
 
-  const margeDecimaal = margeNum / 100;
-  const leeftijd = Math.max(0, huidigJaar - bouwjaarNum);
-  const kmNum = parseInt(String(km)) || 0;
-
   // ── 1) Koerslijst uit de RDW-nieuwprijs (afschrijving + km-correctie) ──
-  const koerslijstWaarde = catalogus > 0
-    ? Math.round(catalogus * retentieFactor(leeftijd) * kmFactor(kmNum, leeftijd))
-    : 0;
+  const koerslijstWaarde = berekenKoerslijst(bouwjaarNum, catalogus, kmVoorZoeken)?.koerslijst ?? 0;
 
   // ── 2) Marktwaarde uit de gevonden advertenties ──
   //
@@ -192,13 +167,7 @@ export async function POST(req: Request) {
   }
 
   // ── 3) Wegen ──
-  let wMarkt = 0, wKoers = 0;
-  if (marktVerkoop > 0 && koerslijstWaarde > 0) {
-    if (echtGevonden >= 5) { wMarkt = 0.85; wKoers = 0.15; }
-    else if (echtGevonden >= 3) { wMarkt = 0.72; wKoers = 0.28; }
-    else { wMarkt = 0.55; wKoers = 0.45; }
-  } else if (marktVerkoop > 0) { wMarkt = 1; }
-  else if (koerslijstWaarde > 0) { wKoers = 1; }
+  const { markt: wMarkt, koerslijst: wKoers } = weging(echtGevonden, marktVerkoop > 0, koerslijstWaarde > 0);
 
   const verwachteVerkoop =
     Math.round(marktVerkoop * wMarkt + koerslijstWaarde * wKoers) || marktVerkoop || koerslijstWaarde || 0;
@@ -226,89 +195,15 @@ export async function POST(req: Request) {
         : "koerslijst (RDW-nieuwprijs)";
 
   // ── 4) Van verkoopwaarde naar wat je maximaal kunt bieden ──
-  //
-  // Hier zat de grootste rekenfout: de BTW werd nooit afgetrokken.
-  //
-  // Marge-auto (wat je van een particulier koopt is dit altijd): je betaalt en verkoopt
-  // inclusief, en draagt 21/121 van je brutomarge af. Wil je netto M% overhouden, dan moet
-  // je brutomarge 1,21 × (M% + kosten) zijn.
-  //
-  // BTW-auto (van een bedrijf, met btw-factuur): de verkoopprijs is inclusief btw, dus die
-  // gaat er eerst af. Alles daarna gebeurt netto.
+  // De taxatietool rekent met een vaste winst in euro's (zie lib/inkoopbod.ts). De
+  // inruilpagina stuurt nog een percentage mee; dat rekenen we om naar hetzelfde.
   const btwType = String(body.btw_type ?? "marge") === "btw" ? "btw" : "marge";
-
-  let maxInkoop: number;
-  let nettoVerkoop: number;
-  if (btwType === "btw") {
-    nettoVerkoop = Math.round(verwachteVerkoop / 1.21);
-    maxInkoop = Math.max(0, Math.round(nettoVerkoop * (1 - margeDecimaal) - kostenNum));
-  } else {
-    nettoVerkoop = verwachteVerkoop;
-    maxInkoop = Math.max(
-      0,
-      Math.round(verwachteVerkoop - 1.21 * (margeDecimaal * verwachteVerkoop + kostenNum))
-    );
-  }
-
-  // Wat er daadwerkelijk aan overblijft, ná btw en kosten. Bij marge is dat iets anders dan
-  // "verkoop min inkoop min kosten" — die afdracht moet er nog vanaf.
-  const brutoMarge = verwachteVerkoop - maxInkoop;
-  const btwAfdracht = btwType === "btw"
-    ? verwachteVerkoop - nettoVerkoop
-    : Math.round((brutoMarge * 21) / 121);
-  const nettoMarge = Math.round(brutoMarge - btwAfdracht - kostenNum);
-  const margePercentage = verwachteVerkoop > 0 ? Math.round((nettoMarge / verwachteVerkoop) * 100) : 0;
-
-  // ── Is deze auto aantrekkelijk om te verkopen? ──
-  //
-  // Hier stond ooit een cijfer /10. Dat is eruit gehaald omdat een model het getal
-  // noemde en niemand kon nagaan waar het vandaan kwam. Nagerekend over de 18 oude
-  // taxaties die het veld nog hebben: dat cijfer liep 0,77 mee met de verkoopprijs.
-  // Het mat dus vooral het prijskaartje, niet of de deal goed was.
-  //
-  // Wat er hieronder staat is een vergelijking van twee getallen die allebei al
-  // uitgerekend zijn, zonder weging en zonder verzonnen constante:
-  //
-  //   wat je overhoudt  (jouw marge en kosten, in euro's op deze auto)
-  //   de spreiding      (hoever losse auto's in prijs uiteenlopen NA correctie voor
-  //                      kilometerstand en leeftijd — dus juist het deel dat je met
-  //                      de gegevens die je hebt niet kunt verklaren)
-  //
-  // Loopt de markt verder uiteen dan wat je verdient, dan bepaalt niet je inkoopprijs
-  // maar de staat en uitvoering van dít exemplaar of je er geld aan overhoudt. Dat is
-  // iets anders dan "slechte auto" — het betekent dat je beter moet kijken.
-  //
-  // Bewust GEEN onderdeel hiervan: hoeveel van dit model er landelijk te koop staat.
-  // Dat getal staat wel in de opgehaalde pagina, maar veel aanbod kan net zo goed
-  // "populair" als "onverkoopbaar" betekenen, en uit één momentopname is dat niet te
-  // scheiden. Een cijfer dat twee tegengestelde dingen kan betekenen is geen cijfer.
-  const spreiding = fit?.spreiding ?? 0;
-  const eur = (x: number) => `€ ${Math.round(x).toLocaleString("nl-NL")}`;
-  const verkoopbaarheid =
-    !live || schoon.length < 4
-      ? {
-          oordeel: "onbekend" as const,
-          reden: `Maar ${schoon.length} vergelijkbare advertenties gevonden — te weinig om te zien hoe eensgezind de markt is.`,
-        }
-      : nettoMarge <= 0
-        ? {
-            oordeel: "verlies" as const,
-            reden: `Bij deze marge en kosten houd je aan deze auto niets over. Dat ligt niet aan de markt maar aan de rekensom.`,
-          }
-        : spreiding <= nettoMarge * 0.5
-          ? {
-              oordeel: "voorspelbaar" as const,
-              reden: `Vergelijkbare auto's wijken onderling ${eur(spreiding)} af, tegen ${eur(nettoMarge)} die je overhoudt. De markt is het hier redelijk eens over de prijs.`,
-            }
-          : spreiding <= nettoMarge
-            ? {
-                oordeel: "wisselvallig" as const,
-                reden: `Vergelijkbare auto's wijken onderling ${eur(spreiding)} af, tegen ${eur(nettoMarge)} die je overhoudt. Je marge is nog groter dan die onzekerheid, maar veel ruimte is er niet.`,
-              }
-            : {
-                oordeel: "grillig" as const,
-                reden: `Vergelijkbare auto's wijken onderling ${eur(spreiding)} af — meer dan de ${eur(nettoMarge)} die je overhoudt. Bij dit model beslist de staat en uitvoering van dit exemplaar dus meer dan je inkoopprijs.`,
-              };
+  const pct = body.gewenste_marge == null ? NaN : Number(body.gewenste_marge);
+  const winst = Number.isFinite(pct)
+    ? (Math.min(90, Math.max(0, pct)) / 100) * (btwType === "btw" ? verwachteVerkoop / 1.21 : verwachteVerkoop)
+    : undefined;
+  const spreiding = Math.round((fit?.spreiding ?? 0) * ijking.factor);
+  const bod = maakBod({ verkoop: verwachteVerkoop, kosten: kostenNum, btwType, aantal: echtGevonden, spreiding, winstMin: winst, winstDoel: winst });
 
   return Response.json({
     // Alleen de velden die ergens op gebaseerd zijn. Wat het model niet kan weten
@@ -323,11 +218,11 @@ export async function POST(req: Request) {
         .slice()
         .sort((x, y) => x.prijs - y.prijs)
         .map((r) => ({
-          titel: r.uitvoering.slice(0, 70),
+          titel: r.uitvoering.slice(0, 70) || `${merk} ${model}`,
           bouwjaar: r.bouwjaar,
           km: r.km,
           prijs: r.prijs,
-          platform: "AutoScout24",
+          platform: r.bron,
           url: r.url,
         })),
       advies: fit
@@ -335,17 +230,8 @@ export async function POST(req: Request) {
         : "Geen vergelijkbare auto's gevonden; de waarde komt uit de nieuwprijs.",
     },
     berekening: {
-      max_inkoop: maxInkoop,
+      ...bod,
       verwachte_verkoop: verwachteVerkoop,
-      netto_verkoop: nettoVerkoop,
-      btw_type: btwType,
-      btw_afdracht: btwAfdracht,
-      netto_marge: nettoMarge,
-      marge_percentage: margePercentage,
-      verkoopbaarheid: verkoopbaarheid.oordeel,
-      verkoopbaarheid_reden: verkoopbaarheid.reden,
-      geschatte_kosten: kostenNum,
-      gewenste_marge: margeNum,
       catalogusprijs: catalogus,
       koerslijst_waarde: koerslijstWaarde,
       markt_waarde: marktVerkoop,
@@ -372,7 +258,8 @@ export async function POST(req: Request) {
             gem_km: fit.gemKm,
             gem_prijs: fit.gemPrijs,
             per_duizend_km: fit.perDuizendKm,
-            spreiding: fit.spreiding,
+            spreiding,
+            vraagprijs: fit.waarde,
           }
         : {}),
       ...(marktAfgekeurd ? { markt_afgekeurd: marktAfgekeurd } : {}),

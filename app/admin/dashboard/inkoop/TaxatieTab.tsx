@@ -1,271 +1,201 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import {
-  BarChart2, Check, Clock, Gauge, Plus, RotateCcw, Search, X, ExternalLink,
-} from "lucide-react";
-import {
-  T, num, micro, body, klein, fmt, fmtGetal, fmtKm, scoreKleur,
-  Panel, Meter, Pill,
-  Field, inputStijl, Btn, Chip, Spinner, Foutmelding, PanelVoet,
-  Th, Td, TabelWrap, rijStijl,
-} from "./ui";
-import { berekenKoerslijst, weging } from "./koerslijst";
+import { Check, ExternalLink, RotateCcw, Search } from "lucide-react";
+import { T, klein, micro, Btn, Field, Foutmelding, Spinner, Waarschuwing, inputStijl } from "./ui";
+import { BalkRijen, Blok, Gegevens, KopKnop, Segment, Status, euro } from "../Administratie";
+import { berekenKoerslijst } from "./koerslijst";
+import { WINST_DOEL, WINST_MIN, maakBod, uitkomst, type BtwType } from "@/lib/inkoopbod";
+import { isBedrijfswagen } from "@/lib/voertuig";
 import { useAiTaak } from "../AiTaken";
-import type { PrestatiesData, RdwData, TaxatieResultaat, Vergelijkbaar } from "./types";
+import type { RdwData, TaxatieResultaat, Vergelijkbaar } from "./types";
 import Verleden from "./Verleden";
 
-/**
- * Wat de marktscan doet. Dit is bewust een beschrijving en géén afvinklijst:
- * de API meldt geen tussenstand, dus we weten niet welk platform op welk moment
- * klaar is. Een tijdgestuurde reeks vinkjes zou status verzinnen.
- */
-const SCAN_OMVAT = [
-  "Vergelijkbaar aanbod op Marktplaats, AutoScout24 en Gaspedaal",
-  "Filteren op bouwjaar, uitvoering en kilometerstand",
-  "Prijsspreiding en marktgemiddelde bepalen",
-  "Wegen tegen de koerslijst en het inkoopadvies opstellen",
-];
-
-const KOSTEN_PRESETS = [
+const KOSTEN = [
   { label: "Poetsen", bedrag: 250 },
   { label: "Klein onderhoud", bedrag: 500 },
-  { label: "Banden / APK", bedrag: 1000 },
+  { label: "Banden of APK", bedrag: 1000 },
   { label: "Schadeherstel", bedrag: 1500 },
 ];
 
-const MARGE_PRESETS = [8, 10, 12, 15, 20];
+/** Alles wat je zelf invult. Gaat met de uitkomst mee, zodat die blijft kloppen als je terugkomt. */
+type Invoer = {
+  kenteken: string;
+  km: string;
+  bak: "" | "Handgeschakeld" | "Automatisch";
+  btwType: BtwType;
+  uitvoering: string;
+  posten: string[];
+  overig: string;
+};
+const LEEG: Invoer = { kenteken: "", km: "", bak: "", btwType: "marge", uitvoering: "", posten: [], overig: "" };
 
-/**
- * Is deze auto aantrekkelijk om te verkopen?
- *
- * Hier stond een ring met een cijfer /10. Dat kwam uit een model en niemand kon nagaan
- * waar het vandaan kwam; nagerekend liep het vooral mee met de prijs van de auto. Wat er
- * nu staat is een oordeel met de reden er letterlijk onder, zodat je het kunt controleren
- * en desnoods kunt negeren. Een oordeel zonder reden is net zo waardeloos als een cijfer
- * zonder uitleg, dus die twee horen bij elkaar te staan.
- */
-function Verkoopbaarheid({ oordeel, reden }: { oordeel?: string; reden?: string }) {
-  const stand: Record<string, { label: string; kleur: string }> = {
-    voorspelbaar: { label: "Voorspelbaar", kleur: "#4ade80" },
-    wisselvallig: { label: "Wisselvallig", kleur: "#fbbf24" },
-    grillig: { label: "Grillige prijzen", kleur: "#fb923c" },
-    verlies: { label: "Levert niets op", kleur: "#f87171" },
-    onbekend: { label: "Te weinig gegevens", kleur: "rgba(255,255,255,0.35)" },
-  };
-  const s = oordeel ? stand[oordeel] : undefined;
+type Uitslag = TaxatieResultaat & { invoer: Invoer; auto: RdwData };
 
-  return (
-    <div className="flex flex-col gap-1.5 w-full xl:w-40">
-      <p style={{ ...micro("rgba(255,255,255,0.4)"), fontSize: 8.5 }}>Verkoopbaarheid</p>
-      <div className="flex items-center gap-2">
-        <span
-          className="flex-shrink-0 rounded-full"
-          style={{ width: 8, height: 8, backgroundColor: s?.kleur ?? "rgba(255,255,255,0.2)" }}
-        />
-        <span style={{ fontFamily: T.inter, fontSize: 12, fontWeight: 700, color: s?.kleur ?? "rgba(255,255,255,0.35)" }}>
-          {s?.label ?? "Nog niet bepaald"}
-        </span>
-      </div>
-      {reden && (
-        <p style={{ ...klein("rgba(255,255,255,0.5)"), textWrap: "pretty" }}>{reden}</p>
-      )}
-    </div>
-  );
-}
+const cijfers = (s: string) => parseInt(s.replace(/\D/g, "")) || 0;
+const kaal = (s: string) => s.replace(/[^a-z0-9]/gi, "").toUpperCase();
+const kostenVan = (i: Invoer) => cijfers(i.overig) + KOSTEN.reduce((s, k) => s + (i.posten.includes(k.label) ? k.bedrag : 0), 0);
+/** Verandert hier iets, dan horen er andere advertenties bij. */
+const zoekSleutel = (i: Invoer) => [kaal(i.kenteken), cijfers(i.km), i.bak, i.uitvoering].join("|");
 
-export default function TaxatieTab({
-  prestaties,
-  onOpgeslagen,
-  startKenteken,
-  startKm,
-  aanvraagId,
-  onTaxatieGekoppeld,
-}: {
-  prestaties: PrestatiesData | null;
-  onOpgeslagen: () => Promise<void> | void;
+const OORDEEL: Record<string, { label: string; kleur: string; vlak: string }> = {
+  voorspelbaar: { label: "Markt is het eens", kleur: "#166534", vlak: T.tintGroen },
+  wisselvallig: { label: "Prijzen lopen uiteen", kleur: "#92400e", vlak: T.tintAmber },
+  grillig: { label: "Prijzen lopen ver uiteen", kleur: T.rood, vlak: T.tintRood },
+  verlies: { label: "Niet kopen", kleur: T.rood, vlak: T.tintRood },
+  onbekend: { label: "Weinig gegevens", kleur: "#475569", vlak: "#e8ecf2" },
+};
+
+const VELD: React.CSSProperties = { ...inputStijl, minHeight: 46, fontSize: 16, backgroundColor: T.paper };
+const WIT = "rgba(255,255,255,0.72)";
+
+export default function TaxatieTab({ startKenteken, startKm, aanvraagId, onTaxatieGekoppeld }: {
   /** Vanuit het aanvragenoverzicht doorgestuurd: begin met dit kenteken al opgezocht. */
   startKenteken?: string;
   startKm?: string;
   aanvraagId?: string;
   onTaxatieGekoppeld?: (aanvraagId: string) => void;
 }) {
-  const [kenteken, setKenteken] = useState("");
-  const [rdw, setRdw] = useState<RdwData | null>(null);
+  // De taxatie draait in de takenlaag boven de tabbladen: hij loopt door als je wegklikt en
+  // het antwoord staat er nog als je terugkomt.
+  const { taak, start, wis } = useAiTaak<Uitslag>("inkoop-taxatie");
+  const laden = taak?.bezig ?? false;
+  const uitslag = laden ? null : taak?.resultaat ?? null;
+  const fout = laden ? null : taak?.fout ?? null;
+
+  const [invoer, setInvoer] = useState<Invoer>(uitslag?.invoer ?? LEEG);
+  const [rdw, setRdw] = useState<RdwData | null>(uitslag?.auto ?? null);
   const [rdwLaden, setRdwLaden] = useState(false);
-  const [rdwFout, setRdwFout] = useState<string | null>(null);
-  // Handmatige invoer als het RDW niet antwoordt (storing opendata.rdw.nl, nov 2026) —
-  // anders zit de hele taxatie vast op één externe bron.
+  const [rdwFout, setRdwFout] = useState("");
+  // Zelf invullen als de RDW niet antwoordt; anders hangt de taxatie aan één externe bron.
   const [hand, setHand] = useState({ merk: "", model: "", bouwjaar: "", brandstof: "", nieuwprijs: "" });
-  /** Het opgezochte kenteken; los van het invoerveld, dat tijdens het typen verandert. */
-  const [verledenVan, setVerledenVan] = useState("");
-  const [km, setKm] = useState("");
-  const [marge, setMarge] = useState(10);
-  // Marge of BTW. Koop je van een particulier, dan is het altijd marge — die kan geen
-  // btw-factuur geven. Alleen bij inkoop van een bedrijf is het een btw-auto, en dan
-  // moet de btw eerst van de verkoopprijs af voordat je je marge rekent. Dat scheelde
-  // tot zeventien procent in wat je maximaal kunt bieden.
-  const [btwType, setBtwType] = useState<"marge" | "btw">("marge");
-  // De uitvoering. Het RDW kent die niet — een kenteken vertelt niet of het een
-  // Comfortline of een Highline is, en dat scheelde op een Golf van dertienduizend euro
-  // ruim vierduizend. Wie de auto voor zich heeft weet het wel, dus die vraag stellen we.
-  const [uitvoering, setUitvoering] = useState("");
+  /** Het opgezochte kenteken; het invoerveld verandert tijdens het typen. */
+  const [verledenVan, setVerledenVan] = useState(kaal(uitslag?.invoer.kenteken ?? ""));
+  const [seconden, setSeconden] = useState(0);
   const [uitleg, setUitleg] = useState("");
   const [uitlegBezig, setUitlegBezig] = useState(false);
-  const [uitlegFout, setUitlegFout] = useState<string | null>(null);
-  const [kosten, setKosten] = useState(0);
-  const [posten, setPosten] = useState<{ id: number; label: string; bedrag: number }[]>([]);
-  const [scanStap, setScanStap] = useState(0);
-  const [opgeslagen, setOpgeslagen] = useState(false);
-  const [taxatieKoppelen, setTaxatieKoppelen] = useState(false);
-  const [taxatieGekoppeld, setTaxatieGekoppeld] = useState(false);
-  const [koppelFout, setKoppelFout] = useState<string | null>(null);
+  const [uitlegFout, setUitlegFout] = useState("");
+  const [koppelen, setKoppelen] = useState<"" | "bezig" | "klaar">("");
+  const [koppelFout, setKoppelFout] = useState("");
+  const [alles, setAlles] = useState(false);
 
-  // De taxatie draait in de takenlaag boven de tabbladen, zodat hij doorloopt als
-  // je tussendoor wegklikt en het antwoord er nog staat als je terugkomt.
-  const { taak, start, wis } = useAiTaak<TaxatieResultaat>("inkoop-taxatie");
-  const laden = taak?.bezig ?? false;
-  const resultaat = taak?.bezig ? null : (taak?.resultaat ?? null);
-  const fout = taak?.bezig ? null : (taak?.fout ?? null);
-  const [sorteer, setSorteer] = useState<{ kolom: "prijs" | "km" | "bouwjaar"; op: boolean }>({ kolom: "prijs", op: true });
+  const zet = (deel: Partial<Invoer>) => setInvoer((v) => ({ ...v, ...deel }));
+  const km = cijfers(invoer.km);
+  const kosten = kostenVan(invoer);
 
-  const kmNum = parseInt(km.replace(/\D/g, "")) || 0;
-  const preview = useMemo(
-    () => berekenKoerslijst(rdw?.bouwjaar, rdw?.catalogusprijs, kmNum),
-    [rdw?.bouwjaar, rdw?.catalogusprijs, kmNum]
-  );
-
-  // Verstreken tijd tijdens de scan. Een eerlijke maat: we weten hoe lang het duurt,
-  // niet hoe ver het is. De teller start bij 0 in analyseer().
   useEffect(() => {
     if (!laden) return;
-    const t = setInterval(() => setScanStap((s) => s + 1), 1000);
+    const t = setInterval(() => setSeconden((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [laden]);
 
-  const rdwOpzoeken = useCallback(async (raw: string) => {
-    const k = raw.trim();
-    if (!k) return;
+  const zoekAuto = useCallback(async (kenteken: string) => {
+    if (!kaal(kenteken)) return;
     setRdwLaden(true);
-    setRdwFout(null);
+    setRdwFout("");
     setRdw(null);
-    // Vorige taxatie weghalen: die hoort bij het vorige kenteken.
+    setUitleg("");
+    // De vorige uitkomst hoort bij de vorige auto.
     wis();
-    setVerledenVan(k.replace(/[^a-z0-9]/gi, "").toUpperCase());
+    setVerledenVan(kaal(kenteken));
     try {
-      const res = await fetch(`/api/admin/rdw-lookup?kenteken=${encodeURIComponent(k)}`);
-      if (res.ok) {
-        const d = await res.json();
-        if (d.merk) setRdw(d);
-        else setRdwFout("Kenteken niet gevonden in het RDW-register");
-      } else {
-        setRdwFout("RDW-opzoeking mislukt");
-      }
+      const res = await fetch(`/api/admin/rdw-lookup?kenteken=${encodeURIComponent(kenteken)}`);
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.merk) setRdw(d);
+      else setRdwFout(d.error ?? "De RDW reageert niet. Probeer het zo opnieuw.");
     } catch {
-      setRdwFout("RDW-opzoeking mislukt");
+      setRdwFout("De RDW reageert niet. Probeer het zo opnieuw.");
     }
     setRdwLaden(false);
   }, [wis]);
 
-  // Kom je hier vanuit een aanvraag ("Taxeer AB-123-C"), dan hoeft dat kenteken niet nog
-  // een keer overgetypt te worden.
-  //
-  // Wat al opgepakt is staat in een ref en niet in een terugmeldknop naar de bovenliggende
-  // pagina. Zo'n knop is bij elke render een andere functie, en dan gaat het effect
-  // eindeloos opnieuw af of moet de dependency-lijst een leugen vertellen. Hier hoeft
-  // niemand iets terug te melden: dit scherm weet zelf wat het al gedaan heeft.
-  const gedaanVoor = useRef<string | undefined>(undefined);
+  /** Bij het verlaten van het veld: hetzelfde kenteken opnieuw opzoeken zou de uitkomst wissen. */
+  const zoekAlsNieuw = () => { if (!rdw || kaal(invoer.kenteken) !== verledenVan) zoekAuto(invoer.kenteken); };
+
+  const uitkomstRef = useRef<HTMLDivElement>(null);
+  const gedaanVoor = useRef(uitslag?.invoer.kenteken);
   useEffect(() => {
-    if (!startKenteken || gedaanVoor.current === startKenteken) return;
+    if (!startKenteken || kaal(gedaanVoor.current ?? "") === kaal(startKenteken)) return;
     gedaanVoor.current = startKenteken;
-    setKenteken(startKenteken);
-    if (startKm) setKm(startKm.replace(/\D/g, ""));
-    setTaxatieGekoppeld(false);
-    setKoppelFout(null);
-    rdwOpzoeken(startKenteken);
-  }, [startKenteken, startKm, rdwOpzoeken]);
+    setInvoer({ ...LEEG, kenteken: startKenteken, km: startKm ?? "" });
+    setKoppelen("");
+    setKoppelFout("");
+    zoekAuto(startKenteken);
+  }, [startKenteken, startKm, zoekAuto]);
 
-  const analyseer = () => {
-    if (!rdw || laden) return;
-    setScanStap(0);
-    // Alles wat de opdracht nodig heeft nu vastleggen: hij draait straks buiten dit
-    // scherm door, ook als je naar een ander tabblad klikt.
+  const taxeer = () => {
+    if (!rdw || !km || laden) return;
+    setSeconden(0);
+    setUitleg("");
+    setAlles(false);
+    // Op een telefoon staat de uitkomst onder het formulier.
+    if (window.innerWidth < 1024) uitkomstRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Nu vastleggen: de opdracht loopt door, ook als je iets anders gaat doen.
     const auto = rdw;
-    const gegevens = { kenteken, km: kmNum, marge, kosten, btwType, uitvoering };
-
+    const met = invoer;
     start(`Taxatie ${auto.merk} ${auto.model}`, async () => {
       const res = await fetch("/api/admin/inkoop/taxeer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          merk: auto.merk, model: auto.model, bouwjaar: auto.bouwjaar,
-          // Genormaliseerd naar cijfers: de server doet parseInt, en die maakt van
-          // "125.000" anders 125 — wat de hele waardebepaling zou vertekenen.
-          km: String(gegevens.km), brandstof: auto.brandstof, vermogen: auto.vermogen,
-          bodytype: auto.bodytype, catalogusprijs: auto.catalogusprijs,
-          gewenste_marge: gegevens.marge,
-          geschatte_kosten: gegevens.kosten,
-          btw_type: gegevens.btwType,
-          uitvoering: gegevens.uitvoering,
+          merk: auto.merk, model: auto.model, bouwjaar: auto.bouwjaar, brandstof: auto.brandstof,
+          vermogen: auto.vermogen, bodytype: auto.bodytype, catalogusprijs: auto.catalogusprijs,
+          cilinderinhoud: auto.cilinderinhoud, datum_eerste_toelating: auto.datumEersteToelating,
+          km: String(cijfers(met.km)), transmissie: met.bak, uitvoering: met.uitvoering,
+          geschatte_kosten: kostenVan(met), btw_type: met.btwType,
         }),
       });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error ?? "Analyse mislukt");
-      }
-      const uit: TaxatieResultaat = await res.json();
+      const uit = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(uit.error ?? "De taxatie is mislukt. Probeer het opnieuw.");
+      const { berekening } = uit as TaxatieResultaat;
 
-      // Elke analyse gaat automatisch het archief in (per kwartaal bewaard), zodat
-      // je altijd terug kunt naar wat de tool op dat moment adviseerde. Fire-and-
-      // forget: mislukt het archiveren, dan mag dat de taxatie niet blokkeren.
+      // Elke taxatie gaat het archief in. Mislukt dat, dan mag het de taxatie niet blokkeren.
       fetch("/api/admin/inkoop/archief", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          kenteken: gegevens.kenteken, merk: auto.merk, model: auto.model, bouwjaar: auto.bouwjaar,
-          km: gegevens.km, marge: gegevens.marge, kosten: gegevens.kosten,
-          max_inkoop: uit.berekening.max_inkoop,
-          verwachte_verkoop: uit.berekening.verwachte_verkoop,
-          betrouwbaarheid: uit.berekening.live ? "live" : "modelkennis",
-          resultaat: uit,
+          kenteken: met.kenteken, merk: auto.merk, model: auto.model, bouwjaar: auto.bouwjaar, km: cijfers(met.km),
+          marge: berekening.marge_percentage, kosten: berekening.geschatte_kosten,
+          max_inkoop: berekening.max_inkoop, verwachte_verkoop: berekening.verwachte_verkoop,
+          betrouwbaarheid: berekening.live ? "live" : "modelkennis", resultaat: uit,
         }),
       }).catch(() => {});
-
-      return uit;
+      return { ...uit, invoer: met, auto };
     });
   };
 
-  /**
-   * Schrijft de uitleg die je aan de verkoper geeft.
-   *
-   * Alle bedragen zijn al uitgerekend; de AI zet ze alleen in gewone taal om. Een bod
-   * zonder uitleg voelt als een truc, zeker als het lager is dan gehoopt. Met de rekensom
-   * erbij is het te controleren — en dat is precies het verschil met de instant-bod-sites.
-   */
+  // Kosten en btw rekenen meteen door. Zonder opgezochte auto (je kwam terug terwijl hij nog
+  // bezig was) laten we de uitkomst zoals de server hem gaf.
+  const m = uitslag?.markt;
+  const basis = uitslag?.berekening;
+  const b = basis && rdw
+    ? { ...basis, ...maakBod({ verkoop: basis.verwachte_verkoop, kosten, btwType: invoer.btwType, aantal: m?.aantal_gevonden ?? 0, spreiding: basis.spreiding ?? 0 }) }
+    : basis;
+  const verouderd = !!uitslag && !!rdw && zoekSleutel(uitslag.invoer) !== zoekSleutel(invoer);
+
+  const koers = useMemo(() => berekenKoerslijst(rdw?.bouwjaar, rdw?.catalogusprijs, km), [rdw, km]);
+  const voorlopig = !b && koers && km > 0
+    ? maakBod({ verkoop: koers.koerslijst, kosten, btwType: invoer.btwType, aantal: 0, spreiding: 0 })
+    : null;
+  const bod = b ?? voorlopig;
+  const verkoop = b?.verwachte_verkoop ?? (voorlopig ? koers!.koerslijst : 0);
+  const spreiding = b?.spreiding ?? 0;
+  const auto = rdw ?? uitslag?.auto;
+  const oordeel = b?.verkoopbaarheid ? OORDEEL[b.verkoopbaarheid] : undefined;
+
   const maakUitleg = async () => {
-    if (!rdw || !resultaat || uitlegBezig) return;
+    if (!auto || !b || !m || uitlegBezig) return;
     setUitlegBezig(true);
+    setUitlegFout("");
     try {
-      const b = resultaat.berekening;
       const res = await fetch("/api/admin/inkoop/uitleg", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          merk: rdw.merk, model: rdw.model, bouwjaar: rdw.bouwjaar, km: kmNum,
-          uitvoering: b.uitvoering, op_uitvoering: b.op_uitvoering,
-          aantal: resultaat.markt.aantal_gevonden, zoekbereik: b.zoekbereik,
-          gem_prijs: b.gem_prijs, gem_km: b.gem_km, per_duizend_km: b.per_duizend_km,
-          aantal_dealer: b.aantal_dealer, aantal_particulier: b.aantal_particulier,
-          particulier_gemiddeld: b.particulier_gemiddeld, bron: b.bron,
-          verwachte_verkoop: b.verwachte_verkoop, btw_afdracht: b.btw_afdracht,
-          geschatte_kosten: b.geschatte_kosten, gewenste_marge: b.gewenste_marge,
-          max_inkoop: b.max_inkoop,
-        }),
+        body: JSON.stringify({ ...b, merk: auto.merk, model: auto.model, bouwjaar: auto.bouwjaar, km: km || cijfers(uitslag!.invoer.km), aantal: m.aantal_gevonden }),
       });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) { setUitlegFout(d.error ?? "Uitleg schrijven mislukt"); return; }
+      if (!res.ok) throw new Error(d.error ?? "De uitleg kon niet worden geschreven.");
       setUitleg(d.uitleg ?? "");
-      setUitlegFout(null);
     } catch (e) {
       setUitlegFout(e instanceof Error ? e.message : String(e));
     } finally {
@@ -273,289 +203,87 @@ export default function TaxatieTab({
     }
   };
 
-  const slaOp = async () => {
-    if (!rdw || !resultaat) return;
-    await fetch("/api/admin/inkoop", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kenteken, merk: rdw.merk, model: rdw.model, bouwjaar: String(rdw.bouwjaar),
-        // Alleen cijfers opslaan — "125.000" of "125 000" moet als 125000 in de database komen,
-        // anders leest de Dossiers-tab er 125 van.
-        km: String(kmNum), kleur: rdw.kleur, brandstof: rdw.brandstof,
-        aanbod_prijs: resultaat.markt.gemiddelde_prijs,
-        bod_prijs: resultaat.berekening.max_inkoop,
-        status: "nieuw",
-        notitie:
-          `Markt: gemiddeld ${fmt(resultaat.markt.gemiddelde_prijs)} uit ${resultaat.markt.aantal_gevonden ?? 0} advertenties. ` +
-          `Max inkoop ${fmt(resultaat.berekening.max_inkoop)} bij ${marge}% marge en ${fmt(kosten)} kosten.`,
-      }),
-    });
-    setOpgeslagen(true);
-    await onOpgeslagen();
-    setTimeout(() => setOpgeslagen(false), 3000);
-  };
-
-  const koppelAanAanvraag = async () => {
-    if (!aanvraagId || !resultaat || taxatieKoppelen) return;
-    setTaxatieKoppelen(true);
-    setKoppelFout(null);
+  const koppel = async () => {
+    if (!aanvraagId || !m || !b || koppelen) return;
+    setKoppelen("bezig");
+    setKoppelFout("");
     try {
       const res = await fetch(`/api/admin/aanvragen/${aanvraagId}/taxatie`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resultaat }),
+        body: JSON.stringify({ resultaat: { markt: m, berekening: b } }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "De taxatie kon niet aan de aanvraag worden gekoppeld.");
-      setTaxatieGekoppeld(true);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "De taxatie kon niet aan de aanvraag worden gekoppeld.");
+      setKoppelen("klaar");
       onTaxatieGekoppeld?.(aanvraagId);
     } catch (e) {
+      setKoppelen("");
       setKoppelFout(e instanceof Error ? e.message : String(e));
-    } finally {
-      setTaxatieKoppelen(false);
     }
   };
 
-  const reset = () => {
-    wis(); setRdw(null); setVerledenVan(""); setKenteken(""); setKm("");
-    setRdwFout(null); setKosten(0); setPosten([]);
-    setTaxatieGekoppeld(false); setKoppelFout(null);
+  const opnieuw = () => {
+    wis(); setInvoer(LEEG); setRdw(null); setVerledenVan(""); setRdwFout(""); setUitleg(""); setKoppelen(""); setKoppelFout("");
   };
 
-  const voegKostenToe = (label: string, bedrag: number) => {
-    setPosten((p) => [...p, { id: Date.now() + Math.random(), label, bedrag }]);
-    setKosten((k) => k + bedrag);
-  };
+  /** De auto's die het meest op deze lijken staan bovenaan. */
+  const advertenties = useMemo(() => {
+    const eigenKm = cijfers(uitslag?.invoer.km ?? "");
+    const eigenJaar = uitslag?.auto.bouwjaar ?? 0;
+    const afstand = (v: Vergelijkbaar) => Math.abs((v.km ?? 0) - eigenKm) / 15000 + Math.abs((v.bouwjaar ?? 0) - eigenJaar);
+    return [...(m?.vergelijkbare ?? [])].sort((x, y) => afstand(x) - afstand(y));
+  }, [m, uitslag]);
 
-  const verwijderPost = (id: number, bedrag: number) => {
-    setPosten((p) => p.filter((x) => x.id !== id));
-    setKosten((k) => Math.max(0, k - bedrag));
-  };
-
-  const b = resultaat?.berekening;
-  const m = resultaat?.markt;
-
-  // ── De waardeketen ──────────────────────────────────────────────
-  const catalogus = preview?.catalogus ?? b?.catalogusprijs ?? 0;
-  const koerslijst = preview?.koerslijst ?? b?.koerslijst_waarde ?? 0;
-  const marktWaarde = b?.markt_waarde ?? 0;
-  const verkoop = b?.verwachte_verkoop ?? 0;
-  const maxInkoop = b?.max_inkoop ?? 0;
-  const schaal = Math.max(catalogus, verkoop, marktWaarde, koerslijst, 1);
-  const w = weging(m?.aantal_gevonden ?? 0, marktWaarde > 0, koerslijst > 0);
-
-  type Schakel = {
-    nr: string; titel: string; uitleg: string;
-    bedrag: number | null; van: number; tot: number;
-    kleur: string; chip?: { tekst: string; kleur: string };
-    subtotaal?: boolean;
-    /** Waar deze schakel op wacht — de eerste vier hangen aan de RDW-kant, de rest aan de scan. */
-    wachtOp?: string;
-    /** Tweede regel onder de uitleg, voor een detail dat er niet bij past maar wel telt. */
-    extra?: string;
-  };
-
-  // De koerslijst-schakels wachten op het kenteken en de stand, niet op de marktscan.
-  const wachtRdw = !rdw
-    ? "wacht op kenteken"
-    : !rdw.catalogusprijs
-      ? "geen nieuwprijs bekend in het RDW"
-      : kmNum === 0
-        ? "wacht op kilometerstand"
-        : undefined;
-
-  const keten: Schakel[] = [
-    {
-      wachtOp: wachtRdw, nr: "01", titel: "Nieuwprijs", uitleg: "Catalogusprijs bij aflevering · bron RDW",
-      bedrag: catalogus || null, van: 0, tot: catalogus, kleur: T.ink(0.45),
-    },
-    {
-      wachtOp: wachtRdw, nr: "02", titel: "Afschrijving",
-      uitleg: preview ? `${preview.leeftijd} jaar oud · gemiddelde afschrijvingscurve` : "Afschrijving naar leeftijd",
-      bedrag: preview ? -preview.afschrijving : null,
-      van: preview?.naAfschrijving ?? 0, tot: catalogus, kleur: T.rood,
-      chip: preview ? { tekst: `−${preview.afschrijvingPct}%`, kleur: T.rood } : undefined,
-    },
-    {
-      wachtOp: wachtRdw, nr: "03", titel: "Kilometercorrectie",
-      uitleg: preview && kmNum > 0
-        ? `${fmtKm(kmNum)} tegenover ${fmtKm(preview.verwachtKm)} verwacht`
-        : "Correctie op de stand ten opzichte van het gemiddelde",
-      bedrag: preview && kmNum > 0 ? preview.kmCorrectie : null,
-      van: Math.min(preview?.naAfschrijving ?? 0, preview?.koerslijst ?? 0),
-      tot: Math.max(preview?.naAfschrijving ?? 0, preview?.koerslijst ?? 0),
-      kleur: (preview?.kmCorrectie ?? 0) >= 0 ? T.groen : T.rood,
-      chip: preview && kmNum > 0
-        ? { tekst: `${preview.kmAfwijkingPct > 0 ? "+" : ""}${preview.kmAfwijkingPct}% km`, kleur: preview.kmAfwijkingPct <= 0 ? T.groen : T.amber }
-        : undefined,
-    },
-    {
-      wachtOp: wachtRdw, nr: "04", titel: "Koerslijstwaarde", uitleg: "JG koerslijst — nieuwprijs, afschrijving en kilometerstand",
-      bedrag: koerslijst || null, van: 0, tot: koerslijst, kleur: T.paars, subtotaal: true,
-    },
-    {
-      wachtOp: "wacht op marktdata", nr: "05", titel: "Live marktwaarde",
-      uitleg: m
-        ? `${m.aantal_gevonden ?? m.vergelijkbare?.length ?? 0} advertenties · spreiding ${fmt(m.min_prijs)} – ${fmt(m.max_prijs)}`
-        : "Gemiddelde van werkelijk gevonden advertenties",
-      // Dealers vragen structureel meer dan particulieren voor dezelfde auto — gemeten
-      // twaalf procent op een Golf. De verkoopwaarde hoort dus op dealeraanbod, want daar
-      // ga jij straks zelf tussen staan.
-      extra: b?.aantal_dealer
-        ? `${b.aantal_dealer} van handelaren${
-            b.aantal_particulier ? ` · ${b.aantal_particulier} van particulieren` : ""
-          }${b.particulier_gemiddeld ? ` (die vragen gemiddeld ${fmt(b.particulier_gemiddeld)})` : ""}`
-        : undefined,
-      bedrag: marktWaarde || null, van: 0, tot: marktWaarde, kleur: T.teal,
-    },
-    {
-      wachtOp: "wacht op marktdata", nr: "06", titel: "Geadviseerde verkoopprijs",
-      uitleg: b
-        ? `Gewogen: ${Math.round(w.koerslijst * 100)}% koerslijst · ${Math.round(w.markt * 100)}% live markt`
-        : "Gewogen combinatie van koerslijst en live markt",
-      // Advertenties tonen vraagprijzen; wat er betaald wordt ligt daaronder. Met hoeveel
-      // is geen aanname meer zodra het prijsgeheugen genoeg eigen verkopen heeft.
-      extra: b?.ijking
-        ? b.ijking.eigen
-          ? `Vraagprijzen omgerekend met jouw eigen cijfer: ${(b.ijking.factor * 100).toFixed(1).replace(".", ",")}% uit ${b.ijking.aantal} verkopen`
-          : `Vraagprijzen omgerekend met de standaardaanname van ${(b.ijking.factor * 100).toFixed(0)}% — nog te weinig eigen verkopen vastgelegd`
-        : undefined,
-      bedrag: verkoop || null, van: 0, tot: verkoop, kleur: T.navy, subtotaal: true,
-    },
-    {
-      wachtOp: "wacht op marktdata", nr: "07", titel: "Marge en kosten",
-      uitleg: `− ${marge}% gewenste marge · − ${fmt(kosten)} geschatte kosten`,
-      bedrag: b ? -(verkoop - maxInkoop) : null,
-      van: maxInkoop, tot: verkoop, kleur: T.rood,
-    },
-  ];
-
-  const klaarVoorAnalyse = !!rdw && kmNum > 0;
-
-  // Voorlopig bod: zodra de koerslijst rond is kan de max inkoop al berekend worden,
-  // puur op RDW-nieuwprijs en afschrijving. De marktscan verfijnt dat later — maar de
-  // dealer heeft aan de stoeprand meteen een verdedigbaar getal in plaats van "€ —".
-  const voorlopigBod = !b && preview && kmNum > 0
-    ? Math.max(0, Math.round(preview.koerslijst * (1 - marge / 100) - kosten))
-    : 0;
-  const toonBod = maxInkoop > 0 ? maxInkoop : voorlopigBod;
-  const isVoorlopig = maxInkoop === 0 && voorlopigBod > 0;
-  const eigenMerk = rdw && prestaties
-    ? prestaties.merk_stats.find((s) => s.merk.toUpperCase() === rdw.merk.toUpperCase())
-    : undefined;
-
-  const advertenties: Vergelijkbaar[] = useMemo(() => {
-    const lijst = [...(m?.vergelijkbare ?? [])];
-    const { kolom, op } = sorteer;
-    lijst.sort((x, y) => {
-      const a = kolom === "prijs" ? x.prijs : kolom === "km" ? x.km ?? 0 : x.bouwjaar ?? 0;
-      const c = kolom === "prijs" ? y.prijs : kolom === "km" ? y.km ?? 0 : y.bouwjaar ?? 0;
-      return op ? a - c : c - a;
-    });
-    return lijst;
-  }, [m?.vergelijkbare, sorteer]);
-
-  const sorteerOp = (kolom: "prijs" | "km" | "bouwjaar") =>
-    setSorteer((s) => ({ kolom, op: s.kolom === kolom ? !s.op : true }));
+  const nogNodig = !rdw ? "Vul eerst een kenteken in" : !km ? "Vul de kilometerstand in" : "";
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[35fr_65fr] gap-4 items-start">
-      {/* ══ RAIL ══════════════════════════════════════════════════ */}
-      <aside
-        className="flex flex-col gap-4 self-start lg:sticky"
-        style={{ top: T.chrome + 16 }}
-      >
-        {/* Stap 1 — voertuig */}
-        <Panel title="Stap 1 · Voertuig" icon={<Search size={13} style={{ color: T.ink(0.62) }} />}>
-          <div className="relative">
-            <span
-              className="absolute left-0 top-0 bottom-0 flex items-center justify-center"
-              style={{ width: 22, backgroundColor: T.blauw }}
-            >
-              <span style={{ ...micro("#ffffff"), fontSize: 7, writingMode: "vertical-rl" }}>NL</span>
-            </span>
+    <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
+      {/* ── Invoer ── */}
+      <div className="lg:sticky lg:top-4 flex flex-col gap-4 min-w-0">
+        <Blok titel="De auto">
+          <div className="flex overflow-hidden" style={{ border: "2px solid #111827", borderRadius: 12, backgroundColor: "#f7c600" }}>
+            <span className="flex items-end justify-center pb-1.5 text-[11px] font-bold" style={{ width: 30, backgroundColor: T.blauw, color: "#ffffff" }} aria-hidden>NL</span>
             <input
-              type="text"
-              value={kenteken}
+              value={invoer.kenteken}
+              onChange={(e) => zet({ kenteken: e.target.value.toUpperCase() })}
+              onBlur={zoekAlsNieuw}
+              onKeyDown={(e) => { if (e.key === "Enter") zoekAlsNieuw(); }}
               placeholder="AB-123-C"
-              onChange={(e) => setKenteken(e.target.value.toUpperCase())}
-              onBlur={(e) => rdwOpzoeken(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && rdwOpzoeken(kenteken)}
-              style={{
-                ...inputStijl,
-                height: 50,
-                paddingLeft: 34,
-                paddingRight: 34,
-                textAlign: "center",
-                fontFamily: T.play,
-                fontSize: 24,
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                backgroundColor: "#fdfdfd",
-              }}
+              aria-label="Kenteken"
+              autoComplete="off"
+              className="flex-1 min-w-0 px-2 text-center font-bold outline-none bg-transparent"
+              style={{ minHeight: 52, fontSize: 24, letterSpacing: "0.08em", color: "#111827", borderRadius: 0 }}
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2">
-              {rdwLaden ? <Spinner size={15} /> : rdw ? <Check size={16} style={{ color: T.groen }} /> : null}
-            </span>
+            <button type="button" onClick={() => zoekAuto(invoer.kenteken)} aria-label="Kenteken opzoeken" className="flex items-center justify-center flex-shrink-0" style={{ width: 48, borderRadius: 0, color: "#111827" }}>
+              {rdwLaden ? <Spinner size={16} /> : <Search size={18} />}
+            </button>
           </div>
 
-          <p className="mt-2" style={klein(rdwFout ? T.rood : T.ink(0.4))}>
-            {rdwFout
-              ? rdwFout
-              : rdwLaden
-                ? "RDW-register raadplegen…"
-                : rdw
-                  ? "Voertuiggegevens opgehaald"
-                  : "Voer een kenteken in — de gegevens komen automatisch uit het RDW"}
-          </p>
+          {rdw && (
+            <div className="mt-3">
+              <p className="text-base font-semibold" style={{ color: T.navy }}>{rdw.merk} {rdw.model}</p>
+              <p style={klein()}>{[rdw.bouwjaar, rdw.brandstof, rdw.vermogen, rdw.kleur, rdw.apk && `APK ${rdw.apk}`].filter(Boolean).join(" · ")}</p>
+              <p style={klein()}>{rdw.catalogusprijs ? `Nieuwprijs ${euro(rdw.catalogusprijs)}` : "Nieuwprijs onbekend bij de RDW"}</p>
+            </div>
+          )}
 
-          {rdwFout && !rdw && !rdwLaden && (
-            <div className="mt-4 pt-4 flex flex-col gap-2" style={{ borderTop: `1px solid ${T.line}` }}>
-              <p style={klein(T.ink(0.62))}>Zelf invullen, dan kun je toch taxeren:</p>
+          {rdwFout && !rdw && (
+            <div className="mt-3 flex flex-col gap-2.5">
+              <Foutmelding>{rdwFout}</Foutmelding>
+              <p style={klein()}>Of vul de auto zelf in:</p>
               <div className="grid grid-cols-2 gap-2">
-                {([
-                  ["merk", "Merk"],
-                  ["model", "Model"],
-                  ["bouwjaar", "Bouwjaar"],
-                  ["brandstof", "Brandstof"],
-                ] as const).map(([k, l]) => (
-                  <input
-                    key={k}
-                    type="text"
-                    inputMode={k === "bouwjaar" ? "numeric" : undefined}
-                    placeholder={l}
-                    aria-label={l}
-                    value={hand[k]}
-                    onChange={(e) => setHand({ ...hand, [k]: e.target.value })}
-                    style={inputStijl}
-                  />
+                {([["merk", "Merk"], ["model", "Model"], ["bouwjaar", "Bouwjaar"], ["brandstof", "Brandstof"], ["nieuwprijs", "Nieuwprijs"]] as const).map(([veld, label]) => (
+                  <input key={veld} placeholder={label} aria-label={label} inputMode={veld === "bouwjaar" || veld === "nieuwprijs" ? "numeric" : undefined} value={hand[veld]} onChange={(e) => setHand({ ...hand, [veld]: e.target.value })} style={VELD} />
                 ))}
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="Nieuwprijs (optioneel)"
-                  aria-label="Nieuwprijs"
-                  value={hand.nieuwprijs}
-                  onChange={(e) => setHand({ ...hand, nieuwprijs: e.target.value })}
-                  style={{ ...inputStijl, gridColumn: "span 2" }}
-                />
               </div>
               <Btn
                 variant="ghost"
-                size="sm"
                 full
                 disabled={!hand.merk.trim() || !hand.model.trim() || !/^\d{4}$/.test(hand.bouwjaar.trim())}
                 onClick={() => {
-                  setRdw({
-                    merk: hand.merk.trim(),
-                    model: hand.model.trim(),
-                    bouwjaar: parseInt(hand.bouwjaar),
-                    brandstof: hand.brandstof.trim(),
-                    kleur: "", bodytype: "", apk: "", vermogen: "",
-                    catalogusprijs: parseInt(hand.nieuwprijs.replace(/\D/g, "")) || 0,
-                  });
-                  setRdwFout(null);
+                  setRdw({ merk: hand.merk.trim(), model: hand.model.trim(), bouwjaar: Number(hand.bouwjaar), brandstof: hand.brandstof.trim(), kleur: "", bodytype: "", apk: "", vermogen: "", catalogusprijs: cijfers(hand.nieuwprijs) });
+                  setRdwFout("");
                 }}
               >
                 Gebruik deze gegevens
@@ -563,775 +291,204 @@ export default function TaxatieTab({
             </div>
           )}
 
-          {rdw && (
-            <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${T.line}` }}>
-              <p style={{ fontFamily: T.play, fontSize: 17, fontWeight: 700, color: T.navy }}>
-                {rdw.merk} {rdw.model}
-              </p>
-              <p className="mt-0.5 mb-3" style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>
-                {[rdw.bouwjaar, rdw.brandstof, rdw.bodytype, rdw.kleur].filter(Boolean).join(" · ")}
-              </p>
-              <dl className="flex flex-col">
-                {([
-                  ["Vermogen", rdw.vermogen],
-                  ["APK tot", rdw.apk],
-                  ["Nieuwprijs", rdw.catalogusprijs ? fmt(rdw.catalogusprijs) : "onbekend"],
-                ] as [string, string][])
-                  .filter(([, v]) => v)
-                  .map(([l, v], i) => (
-                    <div
-                      key={l}
-                      className="flex items-baseline justify-between gap-3 py-1.5"
-                      style={{
-                        borderTop: i > 0 ? `1px solid ${T.line}` : undefined,
-                        backgroundColor: l === "Nieuwprijs" ? "rgba(124,58,237,0.05)" : undefined,
-                        paddingLeft: l === "Nieuwprijs" ? 6 : 0,
-                        borderLeft: l === "Nieuwprijs" ? `2px solid ${T.paars}` : undefined,
-                      }}
-                    >
-                      <dt style={micro()}>{l}</dt>
-                      <dd style={{ fontFamily: T.inter, fontSize: 11.5, fontWeight: 600, color: T.navy }}>{v}</dd>
-                    </div>
-                  ))}
-              </dl>
+          <div className="flex flex-col gap-4 mt-4">
+            <Field label="Kilometerstand" suffix="km" hint={koers && km > 0 ? `${koers.kmPerJaar.toLocaleString("nl-NL")} km per jaar` : undefined}>
+              <input inputMode="numeric" value={invoer.km} onChange={(e) => zet({ km: e.target.value })} placeholder="85.000" style={{ ...VELD, paddingRight: 40, fontSize: 18, fontWeight: 600 }} />
+            </Field>
+            <div>
+              <p className="mb-1.5" style={micro()}>Versnellingsbak</p>
+              <Segment label="Versnellingsbak" gekozen={invoer.bak} kies={(bak) => zet({ bak })} opties={[{ id: "", label: "Weet niet" }, { id: "Handgeschakeld", label: "Hand" }, { id: "Automatisch", label: "Automaat" }]} />
+            </div>
+            <div>
+              <p className="mb-1.5" style={micro()}>Je koopt van een</p>
+              <Segment<BtwType> label="Je koopt van een" gekozen={invoer.btwType} kies={(btwType) => zet({ btwType })} opties={[{ id: "marge", label: "Particulier" }, { id: "btw", label: "Bedrijf met btw" }]} />
+            </div>
+          </div>
+        </Blok>
+
+        <Blok titel="Kosten" sub="Wat je nog aan de auto moet doen" rechts={<span className="text-base font-semibold" style={{ color: T.navy }}>{euro(kosten)}</span>}>
+          <div className="flex flex-col gap-1">
+            {KOSTEN.map((k) => (
+              <label key={k.label} className="flex items-center gap-3 cursor-pointer" style={{ minHeight: 40 }}>
+                <input type="checkbox" checked={invoer.posten.includes(k.label)} onChange={(e) => zet({ posten: e.target.checked ? [...invoer.posten, k.label] : invoer.posten.filter((p) => p !== k.label) })} style={{ width: 20, height: 20, accentColor: T.navy }} />
+                <span className="flex-1 text-sm" style={{ color: T.navy }}>{k.label}</span>
+                <span className="text-sm" style={{ color: T.ink(0.65) }}>{euro(k.bedrag)}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-2"><Field label="Andere kosten in euro"><input inputMode="numeric" value={invoer.overig} onChange={(e) => zet({ overig: e.target.value })} placeholder="0" style={VELD} /></Field></div>
+        </Blok>
+
+        <div>
+          <button type="button" onClick={taxeer} disabled={!!nogNodig || laden} className="w-full inline-flex items-center justify-center gap-2 text-[15px] font-semibold disabled:opacity-45" style={{ minHeight: 52, backgroundColor: T.navy, color: "#ffffff" }}>
+            {laden ? <><Spinner size={15} tone="donker" /> Markt doorzoeken, {seconden} sec</> : <><Search size={17} /> {uitslag ? "Opnieuw taxeren" : "Taxeer deze auto"}</>}
+          </button>
+          {nogNodig && !laden && <p className="mt-1.5 text-center" style={klein()}>{nogNodig}</p>}
+        </div>
+      </div>
+
+      {/* ── Uitkomst ── */}
+      <div ref={uitkomstRef} className="flex flex-col gap-4 min-w-0">
+        {fout && <Foutmelding>{fout}</Foutmelding>}
+        {koppelFout && <Foutmelding>{koppelFout}</Foutmelding>}
+        {verouderd && !laden && <Waarschuwing>Je hebt de gegevens veranderd. Klik op Opnieuw taxeren, want dit bedrag hoort nog bij de oude gegevens.</Waarschuwing>}
+
+        <section className="p-5 md:p-7" style={{ backgroundColor: T.navy, borderRadius: "var(--radius-card)", opacity: verouderd ? 0.6 : 1 }} aria-live="polite">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[15px] font-semibold" style={{ color: "#ffffff" }}>Betaal maximaal</p>
+            {voorlopig && <Status kleur="#92400e" vlak={T.tintAmber}>Voorlopig, markt nog niet doorzocht</Status>}
+            {oordeel && <Status kleur={oordeel.kleur} vlak={oordeel.vlak}>{oordeel.label}</Status>}
+          </div>
+          <p className="text-[44px] md:text-[60px] font-semibold tracking-tight" style={{ color: bod ? "#ffffff" : "rgba(255,255,255,0.35)", lineHeight: 1.15 }}>{bod ? euro(bod.max_inkoop) : "€ 0"}</p>
+          <p className="text-sm" style={{ color: WIT }}>
+            {!bod ? `Vul links de auto in. Je ziet dan wat je mag betalen om ${euro(WINST_MIN)} tot ${euro(WINST_DOEL)} over te houden.`
+              : bod.max_inkoop > 0 ? `Dan houd je ${euro(WINST_MIN)} over, na btw en kosten.`
+              : bod.verkoopbaarheid_reden}
+          </p>
+          {bod && bod.max_inkoop > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+              {[
+                { l: "Begin met bieden op", v: euro(bod.start_bod ?? 0), s: `Dan houd je ${euro(WINST_DOEL)} over` },
+                { l: "Verwachte verkoopprijs", v: euro(verkoop), s: spreiding ? `Meestal tussen ${euro(verkoop - spreiding)} en ${euro(verkoop + spreiding)}` : "Geschat uit de nieuwprijs" },
+              ].map((k) => (
+                <div key={k.l} className="p-4" style={{ backgroundColor: "rgba(255,255,255,0.09)", borderRadius: 14 }}>
+                  <p className="text-[13px]" style={{ color: WIT }}>{k.l}</p>
+                  <p className="text-[24px] font-semibold tracking-tight" style={{ color: "#ffffff" }}>{k.v}</p>
+                  <p className="text-[13px]" style={{ color: WIT }}>{k.s}</p>
+                </div>
+              ))}
             </div>
           )}
-        </Panel>
-
-        {/* Stap 2 — stand en marge */}
-        <Panel title="Stap 2 · Stand, marge en kosten" icon={<Gauge size={13} style={{ color: T.ink(0.62) }} />}>
-          <div className="flex flex-col gap-4">
-            <Field
-              label="Kilometerstand"
-              suffix="km"
-              hint={
-                preview && kmNum > 0
-                  ? `≈ ${fmtGetal(preview.kmPerJaar)} km per jaar — ${
-                      preview.kmAfwijkingPct <= -15 ? "duidelijk onder gemiddeld"
-                      : preview.kmAfwijkingPct <= 5 ? "rond het gemiddelde"
-                      : preview.kmAfwijkingPct <= 25 ? "bovengemiddeld"
-                      : "fors bovengemiddeld"
-                    }`
-                  : "Zelf invullen — de stand staat niet in het RDW-register"
-              }
-              hintColor={
-                preview && kmNum > 0
-                  ? preview.kmAfwijkingPct <= 5 ? T.groen : preview.kmAfwijkingPct <= 25 ? T.amber : T.rood
-                  : T.amber
-              }
-            >
-              <input
-                type="text"
-                inputMode="numeric"
-                value={km}
-                placeholder="85000"
-                onChange={(e) => setKm(e.target.value)}
-                style={{ ...inputStijl, paddingRight: 34, fontFamily: T.play, fontSize: 16, fontWeight: 700 }}
-              />
-            </Field>
-
-            {/* De uitvoering. Verschijnt pas ná een analyse, want dan weten we welke
-                uitvoeringen er in dit aanbod voorkomen. Kies je er een, dan wordt er
-                opnieuw gerekend op alleen die auto's — dat maakt de schatting fors
-                scherper (gemeten: spreiding van € 2.192 naar € 437 op een Golf). */}
-            {(b?.uitvoeringen?.length ?? 0) > 0 && (
-              <div>
-                <p className="mb-1.5" style={micro()}>Uitvoering</p>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Chip active={uitvoering === ""} onClick={() => setUitvoering("")}>
-                    alle
-                  </Chip>
-                  {b!.uitvoeringen!.map((u) => (
-                    <Chip key={u.naam} active={uitvoering === u.naam} onClick={() => setUitvoering(u.naam)}>
-                      {u.naam} <span style={{ opacity: 0.55 }}>{u.aantal}</span>
-                    </Chip>
-                  ))}
-                </div>
-                <p className="mt-1.5" style={klein(T.ink(0.62))}>
-                  {uitvoering
-                    ? `Analyseer opnieuw om alleen ${uitvoering}-uitvoeringen mee te rekenen.`
-                    : "Het kenteken zegt niets over de uitvoering. Weet je hem, kies hem dan — dat scheelt vaak duizenden euro's."}
-                </p>
-              </div>
-            )}
-
-            <div>
-              <p className="mb-1.5" style={micro()}>BTW-regeling</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Chip active={btwType === "marge"} onClick={() => setBtwType("marge")}>
-                  Marge
-                </Chip>
-                <Chip active={btwType === "btw"} onClick={() => setBtwType("btw")}>
-                  BTW-auto
-                </Chip>
-              </div>
-              <p className="mt-1.5" style={klein(T.ink(0.62))}>
-                {btwType === "marge"
-                  ? "Koop je van een particulier, dan is het altijd marge. Je draagt 21/121 over je winst af."
-                  : "Alleen bij inkoop van een bedrijf met btw-factuur. De 21% gaat eerst van de verkoopprijs af."}
-              </p>
+          {(uitslag || rdw) && (
+            <div className="flex flex-wrap gap-2 mt-5">
+              {aanvraagId && b && (
+                <button type="button" onClick={koppel} disabled={!!koppelen || verouderd || b.max_inkoop <= 0} className="inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold disabled:opacity-60" style={{ minHeight: 44, backgroundColor: "#ffffff", color: T.navy }}>
+                  <Check size={15} /> {koppelen === "bezig" ? "Koppelen…" : koppelen === "klaar" ? "Gekoppeld" : "Koppel aan aanvraag"}
+                </button>
+              )}
+              <button type="button" onClick={opnieuw} disabled={laden} className="inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold disabled:opacity-60" style={{ minHeight: 44, color: "#ffffff", border: "1px solid rgba(255,255,255,0.3)" }}>
+                <RotateCcw size={15} /> Nieuwe taxatie
+              </button>
             </div>
+          )}
+        </section>
 
-            <div>
-              <p className="mb-1.5" style={micro()}>Gewenste marge</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {MARGE_PRESETS.map((p) => (
-                  <Chip key={p} active={marge === p} onClick={() => setMarge(p)}>
-                    {p}%
-                  </Chip>
-                ))}
-                <input
-                  type="number"
-                  value={marge}
-                  min={1}
-                  max={60}
-                  onChange={(e) => setMarge(Math.max(1, Math.min(60, Number(e.target.value) || 0)))}
-                  style={{ ...inputStijl, width: 62, padding: "5px 8px", fontFamily: T.play, fontWeight: 700, textAlign: "center" }}
-                />
-              </div>
-            </div>
+        {laden && (
+          <Blok titel="De markt wordt doorzocht" sub="AutoScout24 en Marktplaats. Dit duurt meestal 10 tot 30 seconden.">
+            <p className="flex items-center gap-2.5" style={klein()}><Spinner size={15} /> {seconden} seconden bezig. Je kunt ondertussen iets anders doen.</p>
+          </Blok>
+        )}
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <p style={micro()}>Geschatte kosten</p>
-                {kosten > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => { setKosten(0); setPosten([]); }}
-                    className="flex items-center gap-1 transition-all hover:opacity-60"
-                    style={klein()}
-                  >
-                    <RotateCcw size={9} /> wissen
-                  </button>
-                )}
-              </div>
-              <input
-                type="number"
-                value={kosten}
-                step={50}
-                min={0}
-                onChange={(e) => setKosten(Math.max(0, Number(e.target.value) || 0))}
-                style={{ ...inputStijl, fontFamily: T.play, fontSize: 15, fontWeight: 700 }}
-              />
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {KOSTEN_PRESETS.map((p) => (
-                  <Chip key={p.label} onClick={() => voegKostenToe(p.label, p.bedrag)}>
-                    <Plus size={9} /> {p.label} {p.bedrag}
-                  </Chip>
-                ))}
-              </div>
-              {posten.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {posten.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => verwijderPost(p.id, p.bedrag)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 transition-all hover:opacity-60"
-                      style={{ ...klein(T.navy), backgroundColor: "rgba(0,19,55,0.06)" }}
-                    >
-                      {p.label} {fmt(p.bedrag)} <X size={9} />
+        {b && m && (
+          <>
+            {b.markt_afgekeurd && <Waarschuwing>{b.markt_afgekeurd}</Waarschuwing>}
+            {!b.live && <Waarschuwing>Er zijn te weinig vergelijkbare advertenties gevonden. Dit bedrag komt alleen uit de nieuwprijs en is dus een ruwe schatting.</Waarschuwing>}
+            {isBedrijfswagen(auto?.bodytype) && <Waarschuwing>Bestelauto&apos;s staan soms zonder btw te koop, en dat is in de advertenties niet te zien. Bekijk de advertenties hieronder voor je biedt.</Waarschuwing>}
+
+            {(b.uitvoeringen?.length ?? 0) > 0 && (
+              <Blok titel="Weet je de uitvoering?" sub="Kies hem en taxeer opnieuw. Dat maakt de prijs vaak een stuk nauwkeuriger.">
+                <div className="flex flex-wrap gap-2">
+                  {[{ naam: "", aantal: 0 }, ...b.uitvoeringen!].map((u) => (
+                    <button key={u.naam} type="button" className="jg-tab-swatch" data-active={invoer.uitvoering === u.naam} aria-pressed={invoer.uitvoering === u.naam} onClick={() => zet({ uitvoering: u.naam })}>
+                      <span className="capitalize">{u.naam || "Alle"}</span>{u.aantal > 0 && <span className="jg-tab-count">{u.aantal}</span>}
                     </button>
                   ))}
                 </div>
-              )}
-            </div>
-
-            <Btn variant="primair" size="lg" full disabled={!klaarVoorAnalyse || laden} onClick={analyseer}>
-              {laden ? <><Spinner size={14} tone="donker" /> Markt analyseren…</> : <><BarChart2 size={15} /> Analyseer markt</>}
-            </Btn>
-            <p className="-mt-2" style={klein(T.ink(0.62))}>
-              {klaarVoorAnalyse
-                ? "Doorzoekt Marktplaats, AutoScout24 en Gaspedaal · 20-45 seconden"
-                : !rdw ? "Vul eerst een kenteken in" : "Vul de kilometerstand in om te kunnen analyseren"}
-            </p>
-          </div>
-        </Panel>
-      </aside>
-
-      {/* ══ CANVAS ════════════════════════════════════════════════ */}
-      <div className="flex flex-col gap-4 min-w-0">
-        {fout && <Foutmelding>{fout}</Foutmelding>}
-        {koppelFout && <Foutmelding>{koppelFout}</Foutmelding>}
-
-        {/* ── Uitslagbalk ── */}
-        <div style={{ backgroundColor: T.navy, border: "1px solid rgba(255,255,255,0.1)", borderRadius: "var(--radius-card)", overflow: "hidden" }}>
-          <div className="flex flex-col xl:flex-row xl:items-stretch">
-            <div className="flex-1 min-w-0 p-5 md:p-6">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <p style={micro("rgba(255,255,255,0.45)")}>Maximale inkoopprijs</p>
-                {isVoorlopig && (
-                  <Pill color="#fbbf24" bg="rgba(251,191,36,0.16)">voorlopig · koerslijst</Pill>
-                )}
-              </div>
-              <p className="mt-2" style={num(toonBod > 0 ? 54 : 44, toonBod > 0 ? (isVoorlopig ? "rgba(255,255,255,0.82)" : "#ffffff") : "rgba(255,255,255,0.22)")}>
-                {toonBod > 0 ? fmt(toonBod) : "€ —"}
-              </p>
-              <p className="mt-2.5" style={{ fontFamily: T.inter, fontSize: 11.5, color: "rgba(255,255,255,0.55)", lineHeight: 1.6 }}>
-                {b
-                  ? `Bij ${b.gewenste_marge}% marge en ${fmt(b.geschatte_kosten)} kosten · verwachte verkoop ${fmt(b.verwachte_verkoop)}`
-                  : isVoorlopig
-                    ? `Alleen op basis van de koerslijst, bij ${marge}% marge en ${fmt(kosten)} kosten. De marktscan verfijnt dit met het werkelijke aanbod.`
-                    : rdw
-                      ? `${rdw.merk} ${rdw.model} ${rdw.bouwjaar} — vul de kilometerstand in voor een eerste bod`
-                      : "Het bedrag dat u maximaal kunt bieden om uw marge te halen"}
-              </p>
-
-              {/* Voortgang naar een compleet advies */}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mt-4">
-                {[
-                  { label: "Kenteken / RDW", klaar: !!rdw },
-                  { label: "Kilometerstand", klaar: kmNum > 0 },
-                  { label: "Marktdata", klaar: !!b, bezig: laden },
-                ].map((s) => (
-                  <span key={s.label} className="inline-flex items-center gap-1.5">
-                    {s.bezig ? (
-                      <Spinner size={10} tone="donker" />
-                    ) : (
-                      <span
-                        className="inline-flex items-center justify-center rounded-full"
-                        style={{
-                          width: 12, height: 12,
-                          border: `1.5px solid ${s.klaar ? "#4ade80" : "rgba(255,255,255,0.3)"}`,
-                          backgroundColor: s.klaar ? "#4ade80" : "transparent",
-                        }}
-                      >
-                        {s.klaar && <Check size={8} strokeWidth={4} style={{ color: T.navy }} />}
-                      </span>
-                    )}
-                    <span style={klein(s.klaar ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.4)")}>
-                      {s.label}
-                    </span>
-                  </span>
-                ))}
-              </div>
-
-              {/* Kerncijfers — compact als rij in het linkerblok zodat de balk minder hoogte inneemt */}
-              <div
-                className="flex flex-wrap gap-x-6 gap-y-2 mt-4 pt-4"
-                style={{ borderTop: "1px solid rgba(255,255,255,0.1)" }}
-              >
-                {[
-                  { l: "Verwachte verkoop", v: b ? fmt(b.verwachte_verkoop) : "—" },
-                  {
-                    l: "Marge na btw",
-                    v: b?.netto_marge != null ? `${b.netto_marge > 0 ? "+" : ""}${fmt(b.netto_marge)}` : "—",
-                    kleur: b?.netto_marge != null ? (b.netto_marge > 0 ? "#4ade80" : "#f87171") : undefined,
-                  },
-                  {
-                    l: "Gebaseerd op",
-                    v: b ? (b.live ? `${m?.aantal_gevonden ?? 0} advertenties` : "modelkennis") : "—",
-                    kleur: b ? (b.live ? undefined : "#fbbf24") : undefined,
-                  },
-                ].map((k) => (
-                  <div key={k.l} className="flex flex-col">
-                    <p style={{ ...micro("rgba(255,255,255,0.4)"), fontSize: 8.5 }}>{k.l}</p>
-                    <p className="mt-0.5" style={num(14, k.kleur ?? "#ffffff")}>{k.v}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Score en acties */}
-            <div
-              className="flex xl:flex-col items-center justify-between xl:justify-center gap-4 p-5 flex-shrink-0"
-              style={{ borderTop: "1px solid rgba(255,255,255,0.1)" }}
-            >
-              <Verkoopbaarheid oordeel={b?.verkoopbaarheid} reden={b?.verkoopbaarheid_reden} />
-              <div className="flex flex-col gap-2 w-full xl:w-40">
-                {aanvraagId && (
-                  <Btn variant="wit" size="sm" full disabled={!b || taxatieKoppelen || taxatieGekoppeld} onClick={koppelAanAanvraag}>
-                    {taxatieKoppelen ? <><Spinner size={12} tone="donker" /> Koppelen…</> : taxatieGekoppeld ? <><Check size={12} /> Gekoppeld</> : <><Check size={12} /> Koppel aan aanvraag</>}
-                  </Btn>
-                )}
-                <Btn variant={aanvraagId ? "ghostDonker" : "wit"} size="sm" full disabled={!b} onClick={slaOp}>
-                  {opgeslagen ? <><Check size={12} /> Opgeslagen</> : <><Plus size={12} /> Opslaan als dossier</>}
-                </Btn>
-                <Btn variant="ghostDonker" size="sm" full onClick={reset} disabled={!rdw && !resultaat}>
-                  Nieuwe taxatie
-                </Btn>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {verledenVan && <Verleden key={verledenVan} kenteken={verledenVan} km={kmNum} />}
-
-        {/* ── De waardeketen ── */}
-        <Panel
-          title="De waardeketen"
-          meta={b?.bron ? `bron: ${b.bron}` : preview ? "koerslijst berekend · wacht op marktdata" : "wacht op kenteken"}
-          flush
-        >
-          <div className="relative px-4 md:px-6 py-5">
-            {/* Verticale ruggengraat */}
-            <span
-              className="absolute"
-              style={{ left: 22, top: 30, bottom: 30, width: 1, backgroundColor: T.line2 }}
-            />
-            <div className="flex flex-col">
-              {keten.map((s) => {
-                const wacht = s.bedrag === null;
-                const breedte = Math.max(0, ((s.tot - s.van) / schaal) * 100);
-                const offset = Math.max(0, (s.van / schaal) * 100);
-                return (
-                  <div
-                    key={s.nr}
-                    className="grid items-center gap-3 py-2.5"
-                    style={{
-                      gridTemplateColumns: "36px minmax(0,1fr) 150px",
-                      opacity: wacht ? 0.38 : 1,
-                      borderTop: s.subtotaal ? `1px solid ${T.line2}` : undefined,
-                    }}
-                  >
-                    {/* Marker */}
-                    <div className="relative flex items-center">
-                      <span
-                        className="relative z-10 flex items-center justify-center"
-                        style={{
-                          width: 22, height: 22,
-                          backgroundColor: s.subtotaal ? T.navy : T.paper,
-                          border: `1px solid ${s.subtotaal ? T.navy : T.line2}`,
-                          ...num(9, s.subtotaal ? "#ffffff" : T.ink(0.45)),
-                        }}
-                      >
-                        {s.nr}
-                      </span>
-                    </div>
-
-                    {/* Titel en balk */}
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span style={{ fontFamily: T.inter, fontSize: 11.5, fontWeight: s.subtotaal ? 700 : 600, color: T.navy }}>
-                          {s.titel}
-                        </span>
-                        {s.chip && <Pill color={s.chip.kleur}>{s.chip.tekst}</Pill>}
-                        {wacht && s.wachtOp && (
-                          <span style={klein()}>{s.wachtOp}</span>
-                        )}
-                      </div>
-                      <p className="truncate mt-0.5" style={klein()}>
-                        {s.uitleg}
-                      </p>
-                      {!wacht && s.extra && (
-                        <p className="truncate" style={klein()}>
-                          {s.extra}
-                        </p>
-                      )}
-                      <div style={{ height: 6 }} />
-                      <div className="relative w-full" style={{ height: 8, backgroundColor: "rgba(0,19,55,0.04)" }}>
-                        {!wacht && (
-                          <span
-                            className="absolute top-0 bottom-0"
-                            style={{ left: `${offset}%`, width: `${breedte}%`, backgroundColor: s.kleur, transition: "all .4s ease" }}
-                          />
-                        )}
-                        {/* Weging zichtbaar maken op de geadviseerde verkoopprijs */}
-                        {s.nr === "06" && !wacht && w.markt > 0 && w.koerslijst > 0 && (
-                          <span
-                            className="absolute top-0 bottom-0"
-                            style={{ left: `${offset}%`, width: `${breedte * w.koerslijst}%`, backgroundColor: T.paars, opacity: 0.85 }}
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bedrag */}
-                    <div className="text-right">
-                      <p style={num(19, s.bedrag != null && s.bedrag < 0 ? T.rood : T.navy)}>
-                        {s.bedrag == null ? "—" : `${s.bedrag < 0 ? "− " : ""}${fmt(Math.abs(s.bedrag))}`}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Eindpunt */}
-              <div
-                className="grid items-center gap-3 mt-2 pt-3"
-                style={{ gridTemplateColumns: "36px minmax(0,1fr) 150px", borderTop: `2px solid ${T.navy}` }}
-              >
-                <span />
-                <span className="flex items-baseline gap-2 flex-wrap">
-                  <span style={{ fontFamily: T.inter, fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: T.navy }}>
-                    Maximale inkoopprijs
-                  </span>
-                  {isVoorlopig && <Pill color={T.amber}>voorlopig</Pill>}
-                </span>
-                <p className="text-right" style={num(28, toonBod > 0 ? (isVoorlopig ? T.ink(0.55) : T.navy) : T.ink(0.2))}>
-                  {toonBod > 0 ? fmt(toonBod) : "—"}
-                </p>
-              </div>
-            </div>
-          </div>
-          <PanelVoet>
-            De koerslijstwaarde komt uit de RDW-nieuwprijs met een afschrijvings- en kilometercorrectie; de live
-            marktwaarde uit de daadwerkelijk gevonden advertenties. De geadviseerde verkoopprijs is een gewogen
-            combinatie — bij weinig advertenties weegt de koerslijst zwaarder.
-          </PanelVoet>
-        </Panel>
-
-        {/* ── Tijdens de scan: voortgang, zodat het canvas nooit stilstaat ── */}
-        {laden && (
-          <Panel
-            title="Marktscan loopt"
-            icon={<Spinner size={13} />}
-            meta={`${scanStap} sec verstreken · duurt 20-45 sec`}
-          >
-            <p className="mb-3" style={body(12, T.ink(0.62))}>
-              De koerslijst hierboven is al berekend. De scan zoekt nu het werkelijke aanbod erbij:
-            </p>
-            <ul className="flex flex-col gap-1.5">
-              {SCAN_OMVAT.map((s) => (
-                <li key={s} className="flex items-start gap-2.5">
-                  <Clock size={12} style={{ color: T.ink(0.62), flexShrink: 0, marginTop: 2 }} />
-                  <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{s}</span>
-                </li>
-              ))}
-            </ul>
-            {/* Onbepaalde voortgang: de API meldt geen tussenstand, dus tonen we verstreken
-                tijd tegen de verwachte duur in plaats van een verzonnen percentage. */}
-            <div className="mt-4">
-              <Meter value={Math.min(scanStap, 45)} max={45} color={T.navy} height={3} />
-            </div>
-            {scanStap > 45 && (
-              <p className="mt-2" style={klein(T.amber)}>
-                Dit duurt langer dan gebruikelijk — nog even geduld.
-              </p>
-            )}
-          </Panel>
-        )}
-
-        {/* ── Uitleg voor de verkoper ──
-            Het bod komt uit een rekensom; hier wordt die rekensom een verhaal. Zonder
-            uitleg voelt een bod als een truc, zeker als het lager is dan gehoopt. */}
-        {m && b && (
-          <Panel
-            title="Uitleg voor de verkoper"
-            actions={
-              <Btn variant="ghost" size="sm" onClick={maakUitleg} disabled={uitlegBezig}>
-                {uitlegBezig ? <Spinner size={11} /> : null}
-                {uitlegBezig ? "Schrijven…" : uitleg ? "Opnieuw" : "Schrijf uitleg"}
-              </Btn>
-            }
-          >
-            {uitlegFout && <Foutmelding>{uitlegFout}</Foutmelding>}
-
-            {!uitleg && !uitlegBezig && !uitlegFout && (
-              <p style={body(12.5, T.ink(0.62))}>
-                Laat in gewone taal uitschrijven waarom dit bod eruit komt: hoeveel vergelijkbare
-                auto&apos;s er zijn gevonden, wat die vragen, wat de kilometerstand doet, en wat er
-                aan btw, kosten en marge af gaat. Alle bedragen komen uit de berekening hiernaast —
-                er wordt niets opnieuw geschat.
-              </p>
+                {uitslag?.invoer.uitvoering && !b.op_uitvoering && <p className="mt-2" style={klein(T.amber)}>Van deze uitvoering staan er te weinig te koop, dus alle uitvoeringen tellen mee.</p>}
+              </Blok>
             )}
 
-            {uitlegBezig && (
-              <div className="flex items-center gap-2.5 py-6">
-                <Spinner size={15} />
-                <span style={body(12.5)}>De uitleg wordt geschreven…</span>
-              </div>
-            )}
-
-            {uitleg && (
-              <div className="flex flex-col gap-3">
-                <textarea
-                  value={uitleg}
-                  onChange={(e) => setUitleg(e.target.value)}
-                  rows={10}
-                  style={{ ...inputStijl, resize: "vertical", lineHeight: 1.7 }}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <Btn
-                    onClick={() => {
-                      navigator.clipboard.writeText(uitleg).catch(() => {});
-                    }}
-                  >
-                    Kopieer tekst
-                  </Btn>
-                  <span style={body(11.5, T.ink(0.62))}>
-                    Lees hem even door voor je hem gebruikt — hij staat onder voorbehoud van
-                    bezichtiging.
-                  </span>
-                </div>
-              </div>
-            )}
-          </Panel>
-        )}
-
-        {/* ── Marktbeeld (na analyse) ── */}
-        {m && b && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <Panel
-              title="Marktprijzen"
-              actions={
-                <span style={micro(b.live ? T.groen : T.amber)}>
-                  {b.live ? `${m.aantal_gevonden ?? 0} advertenties gevonden` : "geen live advertenties"}
-                </span>
-              }
-              className="xl:col-span-5"
-            >
-              <p style={num(30)}>{fmt(m.gemiddelde_prijs)}</p>
-              <p className="mt-1 mb-5" style={klein()}>gemiddelde vraagprijs online</p>
-
-              {/* Prijsspreiding met markeringen */}
-              <div className="mb-5">
-                <div className="flex items-baseline justify-between gap-3 mb-1.5" style={klein()}>
-                  <span>Min {fmt(m.min_prijs)}</span>
-                  <span>Max {fmt(m.max_prijs)}</span>
-                </div>
-                <Spreiding
-                  min={m.min_prijs}
-                  max={m.max_prijs}
-                  advertenties={m.vergelijkbare ?? []}
-                  markeringen={[
-                    { waarde: b.max_inkoop, label: "max inkoop", kleur: T.navy },
-                    { waarde: b.verwachte_verkoop, label: "advies verkoop", kleur: T.groen },
-                  ]}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                {([
-                  ["Marktplaats.nl", m.marktplaats_gemiddeld],
-                  ["AutoScout24.nl", m.autoscout_gemiddeld],
-                ] as [string, number | undefined][])
-                  .filter(([, v]) => v)
-                  .map(([platform, prijs]) => (
-                    <div
-                      key={platform}
-                      className="flex items-center justify-between px-3 py-2"
-                      style={{ backgroundColor: "rgba(0,19,55,0.02)", border: `1px solid ${T.line}` }}
-                    >
-                      <span style={{ fontFamily: T.inter, fontSize: 11.5, color: T.ink(0.62) }}>{platform}</span>
-                      <span style={num(13)}>{fmt(Number(prijs))}</span>
-                    </div>
-                  ))}
-              </div>
-            </Panel>
-
-            <Panel title="Marktanalyse" className="xl:col-span-4">
-              <div className="flex flex-col gap-5">
-                {/* Hier stonden "aanbod online" en een "populariteit"-score. Allebei
-                    verzonnen: met een handvol zoekopdrachten weet je niet hoeveel van
-                    deze auto er landelijk te koop staan. Wat er nu staat is geteld. */}
-                <div>
-                  <p className="mb-1.5" style={micro()}>Gevonden advertenties</p>
-                  <div className="flex items-baseline gap-1.5">
-                    <span style={num(28)}>{m.aantal_gevonden ?? 0}</span>
-                    <span style={klein()}>vergelijkbaar</span>
-                  </div>
-                  <p className="mt-1.5" style={klein()}>
-                    {!b.live
-                      ? "Geen live advertenties opgehaald — dit is een schatting uit modelkennis."
-                      : (m.aantal_gevonden ?? 0) >= 5
-                        ? "Genoeg om de marktprijs op te baseren."
-                        : (m.aantal_gevonden ?? 0) >= 1
-                          ? "Weinig vergelijkbare auto's; de nieuwprijs weegt zwaarder mee."
-                          : "Niets vergelijkbaars gevonden; de waarde komt volledig uit de nieuwprijs."}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <Blok titel="Zo is je maximum opgebouwd">
+                <BalkRijen rijen={[
+                  { label: "Verwachte verkoopprijs", waarde: b.verwachte_verkoop, kleur: "#9db4e0" },
+                  { label: "Btw", waarde: b.btw_afdracht ?? 0, tekst: euro(-(b.btw_afdracht ?? 0)), kleur: T.ink(0.4) },
+                  { label: "Kosten aan de auto", waarde: b.geschatte_kosten, tekst: euro(-b.geschatte_kosten), kleur: T.amber },
+                  { label: "Jouw winst", waarde: b.netto_marge ?? 0, tekst: euro(-(b.netto_marge ?? 0)), kleur: (b.netto_marge ?? 0) < 0 ? T.rood : T.groen },
+                  { label: "Betaal maximaal", waarde: b.max_inkoop, kleur: T.navy },
+                ]} />
+              </Blok>
+              <Blok titel="Hoe zeker is dit?" sub={b.verkoopbaarheid_reden}>
+                <Gegevens rijen={[
+                  ["Gevonden", `${m.aantal_gevonden ?? 0} vergelijkbare auto's`],
+                  ["Zoekbereik", b.zoekbereik],
+                  ["Vraagprijs", b.vraagprijs ? `${euro(b.vraagprijs)} voor deze auto` : undefined],
+                  ["Afdingen", b.ijking ? `${((1 - b.ijking.factor) * 100).toFixed(1).replace(".", ",")}% eraf, ${b.ijking.eigen ? `gemeten over ${b.ijking.aantal} eigen verkopen` : "een aanname"}` : undefined],
+                  ["Kilometers", b.per_duizend_km ? `${euro(Math.abs(b.per_duizend_km))} per 1.000 km` : undefined],
+                  ["Nieuwprijs", b.koerslijst_waarde ? `komt uit op ${euro(b.koerslijst_waarde)}` : undefined],
+                  ["Particulier", b.particulier_gemiddeld ? `vraagt gemiddeld ${euro(b.particulier_gemiddeld)}` : undefined],
+                ]} />
+                {spreiding > 0 && b.max_inkoop > 0 && (
+                  <p className="mt-3 p-3 text-[13px]" style={{ backgroundColor: T.wash, borderRadius: 12, color: T.navy }}>
+                    Betaal je het maximum en verkoop je hem voor {euro(verkoop - spreiding)}, dan is je resultaat <strong>{euro(uitkomst(verkoop - spreiding, b.max_inkoop, b.geschatte_kosten, b.btw_type ?? "marge").winst)}</strong>.
                   </p>
-                </div>
-
-                {b.markt_afgekeurd && (
-                  <div className="px-3 py-2.5" style={{ backgroundColor: T.tintAmber, borderLeft: `3px solid ${T.amber}` }}>
-                    <p style={body(11, T.ink(0.7))}>{b.markt_afgekeurd}</p>
-                  </div>
                 )}
+              </Blok>
+            </div>
 
-                <div>
-                  <p className="mb-2" style={micro()}>Berekening</p>
-                  <table style={{ width: "100%", fontFamily: T.inter, fontSize: 11.5 }}>
-                    <tbody>
-                      {([
-                        ["Geadviseerde verkoop", fmt(b.verwachte_verkoop), false],
-                        [
-                          b.btw_type === "btw" ? "BTW (21%, in de prijs)" : "BTW over de marge (21/121)",
-                          `− ${fmt(b.btw_afdracht ?? 0)}`,
-                          false,
-                        ],
-                        ["Gewenste marge", `${b.gewenste_marge}%`, false],
-                        ["Geschatte kosten", `− ${fmt(b.geschatte_kosten)}`, false],
-                        ["Max inkoopprijs", fmt(b.max_inkoop), true],
-                      ] as [string, string, boolean][]).map(([l, v, sterk]) => (
-                        <tr key={l} style={{ borderTop: sterk ? `1px solid ${T.line2}` : undefined }}>
-                          <td className="py-1.5" style={{ color: sterk ? T.navy : T.ink(0.5), fontWeight: sterk ? 700 : 400 }}>{l}</td>
-                          <td
-                            className="py-1.5 text-right"
-                            style={sterk ? num(14) : { fontFamily: T.inter, fontWeight: 600, color: T.ink(0.7) }}
-                          >
-                            {v}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </Panel>
-
-            <Panel title="Advies" className="xl:col-span-3">
-              <div style={{ borderLeft: `2px solid ${T.navy}`, paddingLeft: 12 }}>
-                <p style={{ ...body(12, T.navy), lineHeight: 1.6, textWrap: "pretty" }}>{m.advies}</p>
-              </div>
-              <div className="mt-4 pt-4 flex flex-col gap-2" style={{ borderTop: `1px solid ${T.line}` }}>
-                {m.betrouwbaarheid && (
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span style={micro()}>Betrouwbaarheid</span>
-                    <Pill
-                      color={m.betrouwbaarheid === "hoog" ? T.groen : m.betrouwbaarheid === "midden" ? T.amber : T.rood}
-                    >
-                      {m.betrouwbaarheid}
-                    </Pill>
-                  </div>
-                )}
-                <div className="flex items-baseline justify-between gap-3">
-                  <span style={micro()}>Advertenties gebruikt</span>
-                  <span style={num(13)}>{m.aantal_gevonden ?? m.vergelijkbare?.length ?? 0}</span>
-                </div>
-                {eigenMerk && (
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span style={micro()}>{rdw?.merk} bij JG</span>
-                    <span style={{ fontFamily: T.inter, fontSize: 11.5, fontWeight: 600, color: scoreKleur(eigenMerk.verkoopPercentage, 100) }}>
-                      {eigenMerk.verkocht}/{eigenMerk.totaal} verkocht · {eigenMerk.verkoopPercentage}%
-                    </span>
-                  </div>
-                )}
-              </div>
-            </Panel>
-          </div>
+            {advertenties.length > 0 && (
+              <Blok titel="Vergelijkbare auto's te koop" sub="Elke stip is een advertentie. Klik erop om hem te openen.">
+                <Prijskaart advertenties={advertenties} km={cijfers(uitslag!.invoer.km)} prijs={b.vraagprijs ?? 0} />
+                <ul className="mt-4">
+                  {advertenties.slice(0, alles ? undefined : 6).map((v, i) => (
+                    <li key={v.url || i} style={{ borderTop: `1px solid ${T.line}` }}>
+                      <a href={v.url || undefined} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 py-2.5">
+                        <span className="min-w-0">
+                          <span className="block text-[13px] font-semibold truncate" style={{ color: T.navy }}>{v.titel}</span>
+                          <span className="block truncate" style={klein()}>{[v.bouwjaar, v.km != null && `${v.km.toLocaleString("nl-NL")} km`, v.platform].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-2 text-sm font-semibold whitespace-nowrap" style={{ color: T.navy }}>{euro(v.prijs)} {v.url && <ExternalLink size={13} className="flex-shrink-0" style={{ opacity: 0.5 }} />}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {advertenties.length > 6 && <button type="button" onClick={() => setAlles(!alles)} className="mt-2 text-[13px] font-semibold underline" style={{ color: T.blauw, minHeight: 36 }}>{alles ? "Toon minder" : `Toon alle ${advertenties.length}`}</button>}
+              </Blok>
+            )}
+          </>
         )}
 
-        {/* ── Bewijs: de gevonden advertenties ── */}
-        {m && advertenties.length > 0 && (
-          <Panel
-            title="Het bewijs — gevonden advertenties"
-            meta={`${m.aantal_gevonden ?? advertenties.length} advertenties`}
-            flush
-          >
-            <TabelWrap>
-              <thead>
-                <tr style={{ borderBottom: `1.5px solid ${T.line2}` }}>
-                  <Th>Advertentie</Th>
-                  <Th align="center" onClick={() => sorteerOp("bouwjaar")} actief={sorteer.kolom === "bouwjaar"}>Bouwjaar</Th>
-                  <Th align="right" onClick={() => sorteerOp("km")} actief={sorteer.kolom === "km"}>Km</Th>
-                  <Th align="center">Platform</Th>
-                  <Th align="right" onClick={() => sorteerOp("prijs")} actief={sorteer.kolom === "prijs"}>Vraagprijs</Th>
-                  <Th align="right">Δ t.o.v. gem.</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {advertenties.map((v, i) => {
-                  const delta = m.gemiddelde_prijs > 0 ? Math.round(((v.prijs - m.gemiddelde_prijs) / m.gemiddelde_prijs) * 100) : 0;
-                  const uitschieter = Math.abs(delta) > 25;
-                  return (
-                    <tr
-                      key={`${v.titel}-${i}`}
-                      style={{ ...rijStijl(i), borderLeft: uitschieter ? `2px solid ${T.amber}` : "2px solid transparent" }}
-                      title={uitschieter ? "Uitschieter — wijkt meer dan 25% van het gemiddelde af" : undefined}
-                    >
-                      <Td sterk>
-                        {/* De titel is de link. Dit is het bewijs onder de taxatie, dus je
-                            moet er met één klik naartoe kunnen om zelf te kijken naar
-                            staat, opties en foto's — dat bepaalt het verschil binnen
-                            dezelfde spreiding. */}
-                        {v.url ? (
-                          <a
-                            href={v.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 hover:opacity-70 transition-all"
-                            style={{ color: T.navy, textDecoration: "underline" }}
-                          >
-                            {v.titel}
-                            <ExternalLink size={10} style={{ flexShrink: 0, opacity: 0.55 }} />
-                          </a>
-                        ) : (
-                          v.titel
-                        )}
-                      </Td>
-                      <Td align="center" cijfer>{v.bouwjaar ?? "—"}</Td>
-                      <Td align="right" cijfer>{v.km != null ? fmtKm(v.km) : "—"}</Td>
-                      <Td align="center">{v.platform ?? "—"}</Td>
-                      <Td align="right" cijfer>{fmt(v.prijs)}</Td>
-                      <Td align="right" cijfer color={delta > 0 ? T.rood : T.groen}>
-                        {delta > 0 ? "+" : ""}{delta}%
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </TabelWrap>
-            <PanelVoet>
-              Dit zijn de werkelijk online gevonden advertenties waarop de taxatie is gebaseerd. Controleer ze zelf
-              voor volledige zekerheid — staat, opties, historie en regio beïnvloeden de prijs. Rijen met een oranje
-              rand wijken meer dan 25% van het gemiddelde af.
-            </PanelVoet>
-          </Panel>
-        )}
+        {verledenVan && <Verleden key={verledenVan} kenteken={verledenVan} km={km} />}
 
-        {/* Colofon */}
-        <div className="flex items-center justify-between gap-4 flex-wrap pt-1">
-          <p style={klein(T.ink(0.62))}>
-            Bronnen: RDW open data · Marktplaats · AutoScout24 · Gaspedaal · JG koerslijst
-          </p>
-          {b?.bron && (
-            <p style={klein(T.ink(0.62))}>
-              Waardebepaling op basis van: {b.bron}
-            </p>
-          )}
-        </div>
+        {b && m && b.max_inkoop > 0 && (
+          <Blok titel="Uitleg voor de verkoper" sub={`AI schrijft uit waarom je ${euro(b.max_inkoop)} biedt. Lees het na voor je het verstuurt.`} rechts={
+            <KopKnop licht onClick={maakUitleg}>{uitlegBezig ? <Spinner size={14} /> : null} {uitlegBezig ? "Schrijven…" : uitleg ? "Opnieuw" : "Schrijf uitleg"}</KopKnop>
+          }>
+            {uitlegFout && <Foutmelding>{uitlegFout}</Foutmelding>}
+            {uitleg && (
+              <>
+                <textarea aria-label="Uitleg voor de verkoper" value={uitleg} onChange={(e) => setUitleg(e.target.value)} rows={10} style={{ ...inputStijl, fontSize: 14, resize: "vertical", lineHeight: 1.7 }} />
+                <div className="mt-2"><Btn onClick={() => { navigator.clipboard.writeText(uitleg).catch(() => setUitlegFout("Kopiëren lukt niet in deze browser. Selecteer de tekst zelf.")); }}>Kopieer tekst</Btn></div>
+              </>
+            )}
+          </Blok>
+        )}
       </div>
     </div>
   );
 }
 
-/** Prijsspreiding: één streepje per gevonden advertentie plus gemarkeerde referentiepunten. */
-function Spreiding({
-  min,
-  max,
-  advertenties,
-  markeringen,
-}: {
-  min: number;
-  max: number;
-  advertenties: Vergelijkbaar[];
-  markeringen: { waarde: number; label: string; kleur: string }[];
-}) {
-  const bereik = max - min || 1;
-  const pos = (v: number) => Math.min(100, Math.max(0, ((v - min) / bereik) * 100));
-
+/** Alle advertenties op kilometerstand en prijs, met deze auto ertussen. */
+function Prijskaart({ advertenties, km, prijs }: { advertenties: Vergelijkbaar[]; km: number; prijs: number }) {
+  const alleKm = [...advertenties.map((a) => a.km ?? 0), km];
+  const allePrijzen = [...advertenties.map((a) => a.prijs), ...(prijs ? [prijs] : [])];
+  const [kmMin, kmMax] = [Math.min(...alleKm), Math.max(...alleKm)];
+  const [prijsMin, prijsMax] = [Math.min(...allePrijzen), Math.max(...allePrijzen)];
+  const plek = (k: number, p: number) => ({
+    left: `${4 + ((k - kmMin) / (kmMax - kmMin || 1)) * 92}%`,
+    bottom: `${6 + ((p - prijsMin) / (prijsMax - prijsMin || 1)) * 86}%`,
+    transform: "translate(-50%, 50%)",
+  });
   return (
-    <div className="relative" style={{ paddingTop: 18, paddingBottom: 20 }}>
-      <div className="relative w-full" style={{ height: 10, backgroundColor: "rgba(0,19,55,0.06)" }}>
+    <div>
+      <div className="flex justify-between" style={klein()}><span>Vraagprijs tot {euro(prijsMax)}</span>{prijs > 0 && <span className="inline-flex items-center gap-1.5"><span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: T.groen }} /> Deze auto</span>}</div>
+      <div className="relative my-1.5" style={{ height: 230, backgroundColor: T.wash, borderRadius: 14, border: `1px solid ${T.line}` }}>
         {advertenties.map((a, i) => (
-          <span
-            key={`${a.titel}-${i}`}
-            className="absolute top-0 bottom-0"
-            style={{ left: `${pos(a.prijs)}%`, width: 1.5, backgroundColor: T.ink(0.4) }}
-            title={`${a.titel} — ${fmt(a.prijs)}`}
-          />
+          <a key={a.url || i} href={a.url || undefined} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden title={`${a.titel}, ${(a.km ?? 0).toLocaleString("nl-NL")} km, ${euro(a.prijs)}`} className="absolute transition-transform hover:scale-150" style={{ ...plek(a.km ?? 0, a.prijs), width: 11, height: 11, borderRadius: 999, backgroundColor: "#5f7fbf", border: "1.5px solid #ffffff" }} />
         ))}
-        {markeringen
-          .filter((mk) => mk.waarde > 0)
-          .map((mk, i) => (
-            <span key={mk.label} className="absolute" style={{ left: `${pos(mk.waarde)}%`, top: -18, bottom: -20, width: 0 }}>
-              <span className="absolute" style={{ top: 18, bottom: 20, width: 2, backgroundColor: mk.kleur, marginLeft: -1 }} />
-              <span
-                className="absolute whitespace-nowrap"
-                style={{
-                  ...micro(mk.kleur),
-                  fontSize: 8.5,
-                  top: i === 0 ? 0 : undefined,
-                  bottom: i === 0 ? undefined : 0,
-                  left: pos(mk.waarde) > 60 ? undefined : 4,
-                  right: pos(mk.waarde) > 60 ? 4 : undefined,
-                }}
-              >
-                {mk.label}
-              </span>
-            </span>
-          ))}
+        {prijs > 0 && <span className="absolute" role="img" aria-label={`Deze auto: ${euro(prijs)}`} style={{ ...plek(km, prijs), width: 20, height: 20, borderRadius: 999, backgroundColor: T.groen, border: "3px solid #ffffff", boxShadow: "0 2px 8px rgba(0,19,55,0.35)", pointerEvents: "none" }} />}
       </div>
+      <div className="flex justify-between" style={klein()}><span>{kmMin.toLocaleString("nl-NL")} km</span><span>Kilometerstand</span><span>{kmMax.toLocaleString("nl-NL")} km</span></div>
     </div>
   );
 }

@@ -12,6 +12,8 @@ export type RdwData = {
   apk: string;
   vermogen: string;
   catalogusprijs?: number;
+  cilinderinhoud?: string;
+  datumEersteToelating?: string;
 };
 
 export type Vergelijkbaar = {
@@ -60,7 +62,13 @@ export type MarktData = {
 
 export type Berekening = {
   max_inkoop: number;
+  /** Waarmee je opent: dan houd je `winst_doel` over in plaats van `winst_min`. */
+  start_bod?: number;
+  winst_min?: number;
+  winst_doel?: number;
   verwachte_verkoop: number;
+  /** Wat vergelijkbare auto's zouden vragen voor precies deze auto. */
+  vraagprijs?: number;
   /** Verkoopwaarde zonder btw. Bij een marge-auto gelijk aan de verkoopwaarde. */
   netto_verkoop?: number;
   btw_type?: "marge" | "btw";
@@ -100,7 +108,7 @@ export type Berekening = {
   /**
    * Is deze auto aantrekkelijk om te verkopen? Vergelijkt wat je overhoudt met hoever
    * de vraagprijzen van de gevonden auto's uiteenlopen. Geen weging, geen constante —
-   * twee getallen die allebei al uitgerekend zijn. Zie taxeer/route.ts.
+   * twee getallen die allebei al uitgerekend zijn. Zie lib/inkoopbod.ts.
    */
   verkoopbaarheid?: "voorspelbaar" | "wisselvallig" | "grillig" | "verlies" | "onbekend";
   verkoopbaarheid_reden?: string;
