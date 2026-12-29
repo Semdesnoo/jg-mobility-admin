@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bouwOntvangstbevestiging, isAfzenderBetrouwbaar, isAutomatischeMail, type Kop } from "./auto-antwoord";
+import { bouwOntvangstbevestiging, isAfzenderBetrouwbaar, isAutomatischeMail, isReactieOpBevestiging, type Kop } from "./auto-antwoord";
 
 const kop = (h: Record<string, string>): Kop => (naam) => h[naam] ?? "";
 const klant = { From: "Jan Jansen <jan@voorbeeld.nl>" };
@@ -46,4 +46,11 @@ test("de bevestiging noemt nooit een bedrag en vraagt alleen wat ontbreekt", () 
 test("een naam met een link of bedrag komt niet in de aanhef", () => {
   const t = bouwOntvangstbevestiging({ soort: "inruil", naam: "Klik http://x.nl € 500", kenteken: "", km: "", heeftFotos: true });
   assert.match(t, /^Geachte heer\/mevrouw,/);
+});
+
+test("een antwoord op onze websitebevestiging is geen nieuwe aanvraag", () => {
+  assert.ok(isReactieOpBevestiging("Re: We hebben je taxatieaanvraag ontvangen"));
+  assert.ok(isReactieOpBevestiging("Antw: We hebben je consignatie-aanvraag ontvangen"));
+  assert.ok(!isReactieOpBevestiging("Taxatie van mijn Golf"));
+  assert.ok(!isReactieOpBevestiging("Offerte ontvangen, wat is mijn auto waard?"));
 });

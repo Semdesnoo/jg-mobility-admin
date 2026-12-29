@@ -1,6 +1,8 @@
 import sql from "@/lib/db";
 import { getAutos } from "@/lib/autos-db";
 import { moetGecontroleerd } from "@/lib/mailscan";
+import { getTokenInfo } from "@/lib/gmail-client";
+import { autoAntwoordStand } from "@/lib/mailbox-aanvragen";
 import { boekDatum, kwartaalVan, kwartaalGrenzen } from "@/lib/factuur-periode";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +11,7 @@ const MS_PER_DAG = 86_400_000;
 
 export type Melding = {
   id: string;
-  soort: "afspraak" | "auto" | "cosignatie" | "factuur" | "kwartaal";
+  soort: "afspraak" | "auto" | "cosignatie" | "factuur" | "kwartaal" | "mail";
   titel: string;
   detail: string;
   urgent: boolean;
@@ -52,7 +54,7 @@ export async function GET() {
   const meldingen: Melding[] = [];
 
   // Elke bron apart afgevangen: één ontbrekende tabel mag het belletje niet slopen.
-  const [autos, afspraken, cosignaties, facturen, inkoop, exports, mails] = await Promise.all([
+  const [autos, afspraken, cosignaties, facturen, inkoop, exports, mails, antwoord, gmail] = await Promise.all([
     getAutos().catch(() => []),
     sql`SELECT id, datum, tijd, type, klant_naam, auto_naam, status FROM afspraken`.catch(() => []),
     sql`SELECT id, merk, model, status, aangemaakt FROM cosignaties`.catch(() => []),
@@ -60,7 +62,19 @@ export async function GET() {
     sql`SELECT id, leverancier, bedrag_incl, status, datum, vervaldatum FROM inkoop_facturen`.catch(() => []),
     sql`SELECT sleutel FROM kwartaal_exports`.catch(() => []),
     sql`SELECT uitslag FROM gescande_emails`.catch(() => []),
+    autoAntwoordStand().catch(() => null),
+    getTokenInfo(),
   ]);
+
+  // ── Automatisch antwoorden op klantmail: werkt het nog? ──
+  const mail = (id: string, titel: string, detail: string, tab = "email") => meldingen.push({ id, soort: "mail", titel, detail, urgent: true, tab });
+  const laatsteRonde = antwoord?.laatste ? nu.getTime() - new Date(antwoord.laatste.op).getTime() : Infinity;
+  if (!gmail.gekoppeld) mail("mail-los", "Gmail is niet gekoppeld", "Klantmails krijgen geen automatisch antwoord. Koppel opnieuw bij E-mail.");
+  else if (antwoord?.aan && antwoord.laatste?.fout) mail("mail-fout", "Klantmail wordt niet goed gelezen", antwoord.laatste.fout);
+  // De ronde hoort elke tien minuten te lopen.
+  else if (antwoord?.aan && laatsteRonde > 3_600_000) mail("mail-stil", "Klantmail is een uur niet gelezen", "Automatische antwoorden staan stil.", "aanvragen");
+  if (gmail.verlooptOp) mail("mail-verloopt", "Gmail-koppeling is tijdelijk", `Verloopt op ${new Date(gmail.verlooptOp).toLocaleDateString("nl-NL")}. Koppel opnieuw bij E-mail.`);
+  if (antwoord?.mislukt) mail("mail-mislukt", `${antwoord.mislukt} automatische ${antwoord.mislukt === 1 ? "bevestiging" : "bevestigingen"} niet verstuurd`, "Kijk bij de aanvraag en antwoord zelf.", "aanvragen");
 
   // ── Afspraken vandaag en morgen ──
   for (const a of afspraken) {

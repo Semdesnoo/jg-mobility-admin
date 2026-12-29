@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { google, type gmail_v1 } from "googleapis";
 import sql from "./db";
 import { voegAanvraagToe, wijzigAanvraag } from "./aanvragen-db";
-import { bouwOntvangstbevestiging, isAfzenderBetrouwbaar, isAutomatischeMail, SOORTEN, type Soort } from "./auto-antwoord";
+import { bouwOntvangstbevestiging, isAfzenderBetrouwbaar, isAutomatischeMail, isReactieOpBevestiging, SOORTEN, type Soort } from "./auto-antwoord";
 import { haalBody, naarTekst, splitsAfzender, type GmailDeel } from "./gmail-bericht";
 import { getAuthedClient, getHandtekening } from "./gmail-client";
 import { bouwBericht } from "./verkopers-verzend";
@@ -196,6 +196,7 @@ async function verwerkMail(gmail: gmail_v1.Gmail, client: Anthropic, id: string)
   if (eerderInGesprek.length) return "lopend gesprek";
 
   const onderwerp = kop("Subject");
+  if (isReactieOpBevestiging(onderwerp)) return "lopend gesprek";
   const tekst = naarTekst(haalBody((data.payload ?? {}) as GmailDeel));
   const g = await leesMail(client, onderwerp, kop("From"), tekst);
   if (g.soort === "overig") return "overig";

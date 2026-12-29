@@ -33,6 +33,9 @@ export function isAfzenderBetrouwbaar(kop: Kop): boolean {
   return (!antwoordAdres || adresUit(antwoordAdres) === adresUit(kop("From"))) && !/dmarc=fail/i.test(kop("Authentication-Results"));
 }
 
+/** Antwoord op de bevestiging van de website: die aanvraag staat al in het dashboard. */
+export const isReactieOpBevestiging = (onderwerp: string) => /\bwe hebben je .{3,60} ontvangen\b/i.test(onderwerp);
+
 const OPENING: Record<Exclude<Soort, "overig">, string> = {
   inruil: "Bedankt voor uw bericht. Wij hebben uw inruilaanvraag goed ontvangen.",
   consignatie: "Bedankt voor uw bericht. Wij hebben uw aanvraag voor consignatie goed ontvangen.",
