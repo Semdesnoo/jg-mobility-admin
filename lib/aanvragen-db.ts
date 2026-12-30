@@ -72,6 +72,12 @@ export type Aanvraag = {
   taxatie_berekend_op: string | null;
   /** Afgehandeld: uit het dagoverzicht, maar niet weg. */
   afgehandeld_op: string | null;
+  /** Welk formulier op de website: afspraak, taxatie, inruil, zoekopdracht of vraag. */
+  soort: string;
+  /** Letterlijk wat de klant op de website invulde, als [vraag, antwoord]. */
+  gegevens: { regels: [string, string][]; dag: string; tijd: string } | null;
+  /** Adressen van de foto's die de klant meestuurde. */
+  fotos: string[];
 };
 
 /** Kanalen waarlangs een aanvraag binnenkomt. Volgorde = hoe vaak het voorkomt. */
@@ -114,6 +120,10 @@ async function init(): Promise<void> {
     "advertentie_titel TEXT DEFAULT ''",
     "advertentie_url TEXT DEFAULT ''",
     "bericht TEXT DEFAULT ''",
+    // Deze drie schrijft de website (lib/aanvraag-verwerken.ts).
+    "soort TEXT DEFAULT ''",
+    "gegevens JSONB",
+    "fotos JSONB DEFAULT '[]'",
   ];
   for (const k of kolommen) {
     // Een ontbrekende kolom maakt de hele workflow onbruikbaar. Laat die fout daarom
@@ -175,6 +185,9 @@ function rij(r: Record<string, unknown>): Aanvraag {
       r.afgehandeld_op instanceof Date
         ? r.afgehandeld_op.toISOString()
         : (r.afgehandeld_op as string) ?? null,
+    soort: (r.soort as string) ?? "",
+    gegevens: (r.gegevens as Aanvraag["gegevens"]) ?? null,
+    fotos: Array.isArray(r.fotos) ? (r.fotos as string[]) : [],
   };
 }
 

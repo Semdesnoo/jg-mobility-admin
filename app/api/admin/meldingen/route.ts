@@ -11,7 +11,7 @@ const MS_PER_DAG = 86_400_000;
 
 export type Melding = {
   id: string;
-  soort: "afspraak" | "auto" | "cosignatie" | "factuur" | "kwartaal" | "mail";
+  soort: "afspraak" | "auto" | "cosignatie" | "factuur" | "kwartaal" | "mail" | "aanvraag";
   titel: string;
   detail: string;
   urgent: boolean;
@@ -54,7 +54,7 @@ export async function GET() {
   const meldingen: Melding[] = [];
 
   // Elke bron apart afgevangen: één ontbrekende tabel mag het belletje niet slopen.
-  const [autos, afspraken, cosignaties, facturen, inkoop, exports, mails, antwoord, gmail] = await Promise.all([
+  const [autos, afspraken, cosignaties, facturen, inkoop, exports, mails, aanvragen, antwoord, gmail] = await Promise.all([
     getAutos().catch(() => []),
     sql`SELECT id, datum, tijd, type, klant_naam, auto_naam, status FROM afspraken`.catch(() => []),
     sql`SELECT id, merk, model, status, aangemaakt FROM cosignaties`.catch(() => []),
@@ -62,6 +62,9 @@ export async function GET() {
     sql`SELECT id, leverancier, bedrag_incl, status, datum, vervaldatum FROM inkoop_facturen`.catch(() => []),
     sql`SELECT sleutel FROM kwartaal_exports`.catch(() => []),
     sql`SELECT uitslag FROM gescande_emails`.catch(() => []),
+    sql`SELECT id, naam, telefoon, email, onderwerp FROM leads
+        WHERE bron = 'website' AND status = 'nieuw' AND afgehandeld_op IS NULL AND aangemaakt > NOW() - INTERVAL '14 days'
+        ORDER BY aangemaakt DESC`.catch(() => []),
     autoAntwoordStand().catch(() => null),
     getTokenInfo(),
   ]);
@@ -75,6 +78,18 @@ export async function GET() {
   else if (antwoord?.aan && laatsteRonde > 3_600_000) mail("mail-stil", "Klantmail is een uur niet gelezen", "Automatische antwoorden staan stil.", "aanvragen");
   if (gmail.verlooptOp) mail("mail-verloopt", "Gmail-koppeling is tijdelijk", `Verloopt op ${new Date(gmail.verlooptOp).toLocaleDateString("nl-NL")}. Koppel opnieuw bij E-mail.`);
   if (antwoord?.mislukt) mail("mail-mislukt", `${antwoord.mislukt} automatische ${antwoord.mislukt === 1 ? "bevestiging" : "bevestigingen"} niet verstuurd`, "Kijk bij de aanvraag en antwoord zelf.", "aanvragen");
+
+  // ── Nieuw via de website: blijft staan tot de status verandert of hij is afgehandeld ──
+  for (const a of aanvragen) {
+    meldingen.push({
+      id: `aanvraag-${a.id}`,
+      soort: "aanvraag",
+      titel: String(a.onderwerp || "Aanvraag").replace(" via de website", ""),
+      detail: `Nieuw van ${a.naam || a.email || a.telefoon || "onbekend"}`,
+      urgent: true,
+      tab: "aanvragen",
+    });
+  }
 
   // ── Afspraken vandaag en morgen ──
   for (const a of afspraken) {

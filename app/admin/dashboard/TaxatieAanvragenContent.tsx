@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Btn, Foutmelding, Panel, Spinner, T, body, inputStijl, klein, micro, num } from "./inkoop/ui";
 import { useDialoog } from "./Dialoog";
+import { FotoRaster } from "./WebsiteAanvraag";
 import { haalKilometerstand, isTaxatieAanvraag, taxatieFase, type TaxatieFase } from "@/lib/taxatie-aanvragen";
 
 type TaxatieAanvraag = {
@@ -36,6 +37,7 @@ type TaxatieAanvraag = {
   taxatie_berekend_op: string | null;
   afgehandeld_op: string | null;
   aangemaakt: string;
+  fotos: string[];
 };
 
 type Filter = "alles" | TaxatieFase;
@@ -315,6 +317,7 @@ export default function TaxatieAanvragenContent({
                     </div>
                     {actief.bericht && <div className="mt-4 p-3.5" style={{ backgroundColor: "rgba(0,19,55,.025)", borderLeft: `3px solid ${T.navy}`, borderRadius: "0 var(--radius-control) var(--radius-control) 0" }}><p style={body(12.5, T.ink(0.7))}>{actief.bericht}</p></div>}
                     {link && <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 mt-3" style={{ ...klein(T.blauw), textDecoration: "underline" }}><ExternalLink size={11} /> Bekijk advertentie / foto&apos;s</a>}
+                    {actief.fotos.length > 0 && <div className="mt-4"><FotoRaster key={actief.id} fotos={actief.fotos} naam={actief.naam || actief.kenteken} /></div>}
                   </Panel>
 
                   <Panel title="Status">

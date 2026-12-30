@@ -71,11 +71,8 @@ const handler = Object.assign(taggedFn, {
     text: string,
     params: unknown[] = []
   ): Promise<T[]> {
-    const client = sql() as unknown as <T extends Record<string, unknown>>(
-      text: string,
-      params: unknown[]
-    ) => Promise<T[]>;
-    return client(text, params);
+    // Neon weigert sinds versie 1 een gewone aanroep `client(text, params)`; dat gooit een fout.
+    return sql().query(text, params) as unknown as Promise<T[]>;
   },
 }) as unknown as SqlTag;
 

@@ -17,6 +17,7 @@ import { useAiTaak } from "./AiTaken";
 import { useDialoog } from "./Dialoog";
 import Dropdown, { autoOptie } from "./Dropdown";
 import AutoAntwoord from "./AutoAntwoord";
+import WebsiteAanvraag, { SOORT, soortVan } from "./WebsiteAanvraag";
 
 /**
  * Dagoverzicht van aanvragen.
@@ -43,9 +44,10 @@ type Aanvraag = {
   auto_id: number | null; auto_naam: string; bod: string; ons_bod: string; inruil: string;
   advertentie_titel: string; advertentie_url: string; bericht: string;
   antwoord: string; antwoord_verstuurd_op: string | null; afgehandeld_op: string | null;
+  soort: string; gegevens: { regels: [string, string][]; dag: string; tijd: string } | null; fotos: string[];
 };
 
-type Auto = { id: number; merk?: string; model?: string; kenteken?: string; prijs?: number; verkocht?: boolean };
+type Auto = { id: number; merk?: string; model?: string; kenteken?: string; prijs?: number; verkocht?: boolean; fotos?: string[] };
 
 /**
  * Hoe een kanaal eruitziet. Welke kanalen er BESTAAN komt van de server mee — deze tabel
@@ -269,8 +271,15 @@ export default function AanvragenContent({
   const [bewerken, setBewerken] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [kanaalFilter, setKanaalFilter] = useState("");
+  const [soortFilter, setSoortFilter] = useState("");
   const [nieuw, setNieuw] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const kies = (id: string) => {
+    setOpen(id);
+    // Onder 1280px staat de aanvraag onder de lijst. Zonder dit tik je en zie je niets gebeuren.
+    if (window.innerWidth < 1280) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "start" }));
+  };
 
   useEffect(() => {
     fetch("/api/admin/aanvragen")
@@ -301,6 +310,7 @@ export default function AanvragenContent({
       if (weergave === "open" ? !!a.afgehandeld_op : !a.afgehandeld_op) return false;
       if (statusFilter && a.status !== statusFilter) return false;
       if (kanaalFilter && a.bron !== kanaalFilter) return false;
+      if (soortFilter && soortVan(a) !== soortFilter) return false;
       if (!term) return true;
       // Zoeken over alles waar je het aan zou herkennen: de persoon, zijn auto, onze auto,
       // en wat hij letterlijk zei. Dat laatste is vaak het enige wat je nog weet.
@@ -312,7 +322,7 @@ export default function AanvragenContent({
         .toLowerCase()
         .includes(term);
     });
-  }, [aanvragen, weergave, zoek, statusFilter, kanaalFilter]);
+  }, [aanvragen, weergave, zoek, statusFilter, kanaalFilter, soortFilter]);
 
   // Per dag, nieuwste dag eerst. De volgorde binnen een dag komt uit de API (nieuwste eerst).
   const perDag = useMemo(() => {
@@ -404,6 +414,15 @@ export default function AanvragenContent({
         />
 
         <Keuzelijst
+          waarde={soortFilter}
+          leegLabel="Elke soort"
+          breedte={148}
+          onKies={setSoortFilter}
+          // Consignatie heeft een eigen pagina en komt hier niet voor.
+          opties={Object.entries(SOORT).filter(([id]) => id !== "consignatie").map(([id, s]) => ({ id, ...s }))}
+        />
+
+        <Keuzelijst
           waarde={kanaalFilter}
           leegLabel="Elk kanaal"
           breedte={148}
@@ -430,10 +449,10 @@ export default function AanvragenContent({
           </Segment>
         </div>
 
-        {(zoek || statusFilter || kanaalFilter) && (
+        {(zoek || statusFilter || kanaalFilter || soortFilter) && (
           <button
             type="button"
-            onClick={() => { setZoek(""); setStatusFilter(""); setKanaalFilter(""); }}
+            onClick={() => { setZoek(""); setStatusFilter(""); setKanaalFilter(""); setSoortFilter(""); }}
             className="transition-all hover:opacity-70"
             style={{ ...klein(T.ink(0.62)), textDecoration: "underline" }}
           >
@@ -493,14 +512,14 @@ export default function AanvragenContent({
         <Empty
           icon={<Users size={30} color={T.ink(0.2)} />}
           title={
-            weergave === "archief" && !zoek && !statusFilter && !kanaalFilter
+            weergave === "archief" && !zoek && !statusFilter && !kanaalFilter && !soortFilter
               ? "Archief is leeg"
               : (aanvragen ?? []).length === 0
                 ? "Nog niets vastgelegd"
                 : "Niets dat hieraan voldoet"
           }
           body={
-            weergave === "archief" && !zoek && !statusFilter && !kanaalFilter
+            weergave === "archief" && !zoek && !statusFilter && !kanaalFilter && !soortFilter
               ? "Wat je afvinkt als afgehandeld komt hier terecht. Het blijft bewaard en je kunt het altijd terughalen."
               : (aanvragen ?? []).length === 0
                 ? "Zet met de knop hierboven een aanvraag erbij, of klik bij een mail in het E-mail-tabblad op “Zet in overzicht”."
@@ -535,7 +554,7 @@ export default function AanvragenContent({
                     </div>
                     <div className="flex flex-col gap-1.5">
                       {rijen.map((a) => (
-                        <Regel key={a.id} a={a} actief={a.id === openAanvraag?.id} onClick={() => setOpen(a.id)} />
+                        <Regel key={a.id} a={a} actief={a.id === openAanvraag?.id} onClick={() => kies(a.id)} />
                       ))}
                     </div>
                   </div>
@@ -550,7 +569,7 @@ export default function AanvragenContent({
                     </div>
                     <div className="flex flex-col gap-1.5">
                       {g.rijen.map((a) => (
-                        <Regel key={a.id} a={a} actief={a.id === openAanvraag?.id} onClick={() => setOpen(a.id)} toonAuto={false} />
+                        <Regel key={a.id} a={a} actief={a.id === openAanvraag?.id} onClick={() => kies(a.id)} toonAuto={false} />
                       ))}
                     </div>
                   </div>
@@ -559,7 +578,7 @@ export default function AanvragenContent({
             </Panel>
           </div>
 
-          <div className="w-full xl:flex-1 xl:min-w-0">
+          <div ref={detail} className="w-full xl:flex-1 xl:min-w-0 scroll-mt-4">
             {openAanvraag ? (
               <Detail
                 key={openAanvraag.id}
@@ -590,14 +609,16 @@ export default function AanvragenContent({
 function Regel({
   a, actief, onClick, toonAuto = true,
 }: { a: Aanvraag; actief: boolean; onClick: () => void; toonAuto?: boolean }) {
-  const k = KANAAL[a.bron] ?? KANAAL.overig;
+  const soort = a.bron === "website" ? SOORT[soortVan(a)] : undefined;
+  const k = soort ?? KANAAL[a.bron] ?? KANAAL.overig;
   const st = STATUS[a.status] ?? STATUS.nieuw;
   // Waaraan herken je deze aanvraag in één oogopslag? Aan de auto, niet aan de naam.
   // Stond hier eerder alleen het onderwerp, en dat is bij een handmatige aanvraag leeg —
   // dan las de hele regel als "Thomas Dyne, streepje".
-  const kop = a.advertentie_titel || a.auto_naam || a.kenteken || a.onderwerp || a.interesse;
+  const over = a.advertentie_titel || a.auto_naam || a.kenteken || (soort ? a.interesse : a.onderwerp || a.interesse);
+  const kop = [soort?.label, over].filter(Boolean).join(" · ");
   const feiten = [
-    !toonAuto || !kop ? a.onderwerp || a.interesse : "",
+    !soort && (!toonAuto || !kop) ? a.onderwerp || a.interesse : "",
     a.bod ? `bood ${a.bod}` : "",
     a.ons_bod ? `wij ${a.ons_bod}` : "",
     a.inruil ? `inruil ${a.inruil}` : "",
@@ -936,6 +957,39 @@ function Detail({
   const k = KANAAL[a.bron] ?? KANAAL.overig;
   const auto = autos.find((x) => x.id === a.auto_id);
   const kenteken = a.kenteken || auto?.kenteken || "";
+  // Met het potlood aan verschijnen de gewone invoervelden, zodat alles aanpasbaar blijft.
+  const viaSite = a.bron === "website" && !bewerken;
+  // Kleur per status, ook als hij niet gekozen is: zo zie je wat je kiest voor je klikt.
+  const statusKnoppen = (
+    <div className="flex flex-wrap gap-1.5">
+      {Object.entries(STATUS).map(([w, st]) => {
+        const aan = a.status === w;
+        return (
+          <button
+            key={w}
+            type="button"
+            onClick={() => patch({ status: w })}
+            className="flex items-center gap-1.5 transition-all hover:opacity-80"
+            style={{
+              padding: "5px 10px",
+              fontFamily: T.inter,
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: aan ? "#ffffff" : st.kleur,
+              backgroundColor: aan ? st.kleur : "transparent",
+              border: `1px solid ${aan ? st.kleur : T.line2}`,
+            }}
+          >
+            <span
+              className="rounded-full flex-shrink-0"
+              style={{ width: 7, height: 7, backgroundColor: aan ? "#ffffff" : st.kleur }}
+            />
+            {st.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -943,7 +997,11 @@ function Detail({
           naast elkaar staan) — net als de lijst ernaast. De inhoud scrolt binnen elke
           kolom, zodat het format en de uitlijning strak blijven, of de teksten nu kort
           of lang zijn. Op smallere schermen stapelen de kolommen met natuurlijke hoogte. */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 2xl:h-[calc(100vh-210px)]">
+      <div className={viaSite ? "grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_340px] gap-3 items-start" : "grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 2xl:h-[calc(100vh-210px)]"}>
+      {viaSite ? (
+        <WebsiteAanvraag a={a} auto={auto} patch={patch} onFout={onFout}>{statusKnoppen}</WebsiteAanvraag>
+      ) : (
+      <>
       <div className="flex flex-col gap-3 2xl:min-h-0 2xl:h-full">
       {/* Waar het over gaat. Bovenaan, want dit is waaraan je de aanvraag herkent —
           niet aan de naam. */}
@@ -1109,45 +1167,19 @@ function Detail({
             veld="notitie" regels={2} plaats="Belt maandag terug" />
         </div>
 
-        {/* Kleur per status, ook als hij niet gekozen is: het stipje vertelt je wat je
-            kiest voordat je erop klikt. */}
-        <div className="flex flex-wrap gap-1.5 mt-3">
-          {Object.entries(STATUS).map(([w, st]) => {
-            const aan = a.status === w;
-            return (
-              <button
-                key={w}
-                type="button"
-                onClick={() => patch({ status: w })}
-                className="flex items-center gap-1.5 transition-all hover:opacity-80"
-                style={{
-                  padding: "5px 10px",
-                  fontFamily: T.inter,
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: aan ? "#ffffff" : st.kleur,
-                  backgroundColor: aan ? st.kleur : "transparent",
-                  border: `1px solid ${aan ? st.kleur : T.line2}`,
-                }}
-              >
-                <span
-                  className="rounded-full flex-shrink-0"
-                  style={{ width: 7, height: 7, backgroundColor: aan ? "#ffffff" : st.kleur }}
-                />
-                {st.label}
-              </button>
-            );
-          })}
-        </div>
+        <div className="mt-3">{statusKnoppen}</div>
       </Panel>
       </div>
+
+      </>
+      )}
 
       {/* Derde kolom: wie het is, wie er nog meer wacht, en wat je nu doet.
           Meerdere panels onder elkaar; de hele kolom scrolt intern zodat de hoogte
           gelijk blijft aan de andere kolommen. */}
       <div className="flex flex-col gap-3 2xl:min-h-0 2xl:h-full 2xl:overflow-y-auto jg-scroll pr-0.5">
-      {/* Wie het is. */}
-      <Panel title="Contact">
+      {/* Wie het is. Bij een aanvraag van de website staat dat al bovenaan. */}
+      {!viaSite && <Panel title="Contact">
         <div className="flex flex-wrap gap-3 mb-2.5">
           {a.telefoon && (
             <a href={`tel:${a.telefoon}`} style={{ ...klein(T.navy), textDecoration: "underline" }}>
@@ -1189,8 +1221,7 @@ function Detail({
             )}
           </Field>
         </div>
-      </Panel>
-
+      </Panel>}
 
       {/* Wie er nog meer achter dezelfde auto aan zit. Dit is waarom dit scherm bestaat:
           bel je er een, dan wil je de rest ernaast hebben staan. */}

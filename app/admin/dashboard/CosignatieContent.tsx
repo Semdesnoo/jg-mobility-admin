@@ -7,6 +7,7 @@ import {
   Archive,
 } from "lucide-react";
 import { useDialoog } from "./Dialoog";
+import { FotoRaster } from "./WebsiteAanvraag";
 import { toonBedrag, bedragUit, AUTO_ONDERGRENS } from "@/lib/bedrag";
 import { genereerContractHTML, vergoedingVan, type ContractGegevens } from "@/lib/consignatie-contract";
 import { A4_CANVAS } from "@/lib/pdf-a4";
@@ -27,6 +28,7 @@ type Cosignatie = {
   vraagprijs: string;
   opmerking: string;
   aantal_fotos: number;
+  fotos?: string[] | null;
   status: string;
   notitie: string;
   platform_prijzen?: Record<string, string> | null;
@@ -664,6 +666,8 @@ function Kaart({
                   </div>
                 ))}
               </div>
+
+              {!!a.fotos?.length && <div className="mb-4"><FotoRaster fotos={a.fotos} naam={a.naam} /></div>}
 
               {/* Marktprijzen */}
               <div className="flex items-center justify-between mb-2">
