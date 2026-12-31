@@ -11,6 +11,14 @@ export const WINST_DOEL = 2000;
 
 export type BtwType = "marge" | "btw";
 
+/** Wat JG gemiddeld kwijt is om een auto verkoopklaar te maken. */
+export const KOSTEN = [
+  { label: "Poetsen", bedrag: 250 },
+  { label: "Klein onderhoud", bedrag: 500 },
+  { label: "Banden of APK", bedrag: 1000 },
+  { label: "Schadeherstel", bedrag: 1500 },
+];
+
 /**
  * Marge-auto: je draagt 21/121 van je brutomarge af, dus elke euro winst of kosten vraagt
  * € 1,21 brutomarge. Btw-auto: de btw gaat eerst van de verkoopprijs af.

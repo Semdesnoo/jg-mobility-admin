@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/admin/aanvragen/taxatie-agent/cron",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/admin/aanvragen/mailbox/cron",
       "schedule": "*/10 * * * *"
     },

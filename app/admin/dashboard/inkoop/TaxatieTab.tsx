@@ -5,18 +5,11 @@ import { Check, ExternalLink, RotateCcw, Search } from "lucide-react";
 import { T, klein, micro, Btn, Field, Foutmelding, Spinner, Waarschuwing, inputStijl } from "./ui";
 import { BalkRijen, Blok, Gegevens, KopKnop, Segment, Status, euro } from "../Administratie";
 import { berekenKoerslijst } from "./koerslijst";
-import { WINST_DOEL, WINST_MIN, maakBod, uitkomst, type BtwType } from "@/lib/inkoopbod";
+import { KOSTEN, WINST_DOEL, WINST_MIN, maakBod, uitkomst, type BtwType } from "@/lib/inkoopbod";
 import { isBedrijfswagen } from "@/lib/voertuig";
 import { useAiTaak } from "../AiTaken";
 import type { RdwData, TaxatieResultaat, Vergelijkbaar } from "./types";
 import Verleden from "./Verleden";
-
-const KOSTEN = [
-  { label: "Poetsen", bedrag: 250 },
-  { label: "Klein onderhoud", bedrag: 500 },
-  { label: "Banden of APK", bedrag: 1000 },
-  { label: "Schadeherstel", bedrag: 1500 },
-];
 
 /** Alles wat je zelf invult. Gaat met de uitkomst mee, zodat die blijft kloppen als je terugkomt. */
 type Invoer = {

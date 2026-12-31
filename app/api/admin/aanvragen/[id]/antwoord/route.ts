@@ -166,7 +166,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const taxatieMeegestuurd = Object.keys(ruw).length > 0;
 
   const bod = getal(t, "max_inkoop");
-  const verwachteVerkoop = getal(t, "verwachte_verkoop");
   const aantal = getal(t, "aantal", "aantal_advertenties", "aantal_gevonden");
   const verkoopbaarheid = tekstVeld(t, "verkoopbaarheid_reden");
 
@@ -183,7 +182,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const cijfers = [
-    `Onze taxatiewaarde voor de klant: ${euro(verwachteVerkoop || bod)}`,
     `Ons concrete inkoopbod: ${euro(bod)}`,
     aantal ? `Aantal vergelijkbare auto's dat nu online staat: ${aantal}` : "",
     verkoopbaarheid ? `Hoe deze auto in de markt ligt (achtergrond voor jou, niet letterlijk overnemen): ${verkoopbaarheid}` : "",
@@ -213,7 +211,7 @@ Onze eigen notitie erbij: ${aanvraag.notitie || "—"}
 ${
   bod > 0
     ? `DIT ANTWOORD GAAT OVER ONS BOD OP ZIJN AUTO
-Neem deze bedragen letterlijk over en reken zelf niets uit. Noem zowel de taxatiewaarde als het concrete inkoopbod duidelijk en leg in één korte zin uit dat de taxatiewaarde een verwachte verkoopwaarde is en het inkoopbod het bedrag is dat wij willen betalen:
+Neem het bod letterlijk over en reken zelf niets uit. Noem alleen ons inkoopbod, nooit een verkoopprijs of marktwaarde. Leg in één korte zin uit dat dit is wat wij als autobedrijf betalen:
 ${cijfers}`
     : `DIT IS EEN GEWOON ANTWOORD OP ZIJN VRAAG
 Er is geen taxatie gedaan. Noem dus geen bedragen en doe geen bod.`

@@ -5,6 +5,16 @@ import { MailCheck } from "lucide-react";
 import { T, body, klein, Foutmelding } from "./inkoop/ui";
 import type { AutoAntwoordStand } from "@/lib/mailbox-aanvragen";
 
+export function Schakelaar({ label, aan, uit, onWissel }: { label: string; aan: boolean; uit: boolean; onWissel: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={aan} aria-label={label} disabled={uit} onClick={onWissel} className="flex items-center justify-center flex-shrink-0 disabled:opacity-50" style={{ width: 52, height: 44 }}>
+      <span className="relative block" style={{ width: 44, height: 26, borderRadius: 999, backgroundColor: aan ? T.groen : "#7c89a3" }}>
+        <span className="absolute transition-all" style={{ top: 3, left: aan ? 21 : 3, width: 20, height: 20, borderRadius: 999, backgroundColor: "#ffffff" }} />
+      </span>
+    </button>
+  );
+}
+
 /** Schakelaar en stand van de automatische ontvangstbevestiging. Kijkt bij openen meteen naar nieuwe mail. */
 export default function AutoAntwoord({ onNieuw }: { onNieuw: () => void }) {
   const [stand, setStand] = useState<AutoAntwoordStand | null>(null);
@@ -58,20 +68,7 @@ export default function AutoAntwoord({ onNieuw }: { onNieuw: () => void }) {
                 : "Staat uit. Klantmails krijgen geen automatisch antwoord."}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={!!stand?.aan}
-          aria-label="Ontvangst automatisch bevestigen"
-          disabled={!stand || bezig}
-          onClick={wissel}
-          className="flex items-center justify-center flex-shrink-0 disabled:opacity-50"
-          style={{ width: 52, height: 44 }}
-        >
-          <span className="relative block" style={{ width: 44, height: 26, borderRadius: 999, backgroundColor: stand?.aan ? T.groen : "#7c89a3" }}>
-            <span className="absolute transition-all" style={{ top: 3, left: stand?.aan ? 21 : 3, width: 20, height: 20, borderRadius: 999, backgroundColor: "#ffffff" }} />
-          </span>
-        </button>
+        <Schakelaar label="Ontvangst automatisch bevestigen" aan={!!stand?.aan} uit={!stand || bezig} onWissel={wissel} />
       </div>
       {probleem && <Foutmelding>{probleem}</Foutmelding>}
       {!!stand?.mislukt && (

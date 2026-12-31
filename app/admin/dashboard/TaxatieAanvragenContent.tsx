@@ -14,9 +14,10 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
-import { Btn, Foutmelding, Panel, Spinner, T, body, inputStijl, klein, micro, num } from "./inkoop/ui";
+import { Btn, Foutmelding, Panel, Spinner, T, Waarschuwing, body, inputStijl, klein, micro, num } from "./inkoop/ui";
 import { useDialoog } from "./Dialoog";
 import { FotoRaster } from "./WebsiteAanvraag";
+import TaxatieAgent from "./TaxatieAgent";
 import { haalKilometerstand, isTaxatieAanvraag, taxatieFase, type TaxatieFase } from "@/lib/taxatie-aanvragen";
 
 type TaxatieAanvraag = {
@@ -38,6 +39,7 @@ type TaxatieAanvraag = {
   afgehandeld_op: string | null;
   aangemaakt: string;
   fotos: string[];
+  auto_taxatie: string;
 };
 
 type Filter = "alles" | TaxatieFase;
@@ -62,10 +64,13 @@ function taxatieCijfers(aanvraag: TaxatieAanvraag) {
   const berekening = object(resultaat.berekening);
   const markt = object(resultaat.markt);
   return {
-    bod: Number(berekening.max_inkoop) || 0,
+    // Wat we de klant bieden. De agent begint lager dan het maximum.
+    bod: Number(aanvraag.ons_bod.replace(/\D/g, "")) || Number(berekening.max_inkoop) || 0,
+    maximaal: Number(berekening.max_inkoop) || 0,
     verkoop: Number(berekening.verwachte_verkoop) || 0,
     aantal: Number(markt.aantal_gevonden) || 0,
-    marktGemiddelde: Number(markt.gemiddelde_prijs) || 0,
+    redenen: (object(resultaat.agent).redenen as string[] | undefined) ?? [],
+    samenvatting: String(object(object(resultaat.agent).waarneming).samenvatting ?? ""),
   };
 }
 
@@ -239,7 +244,7 @@ export default function TaxatieAanvragenContent({
       <header className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 xl:px-8" style={{ height: 56, backgroundColor: T.paper, borderBottom: `1px solid ${T.line2}` }}>
         <div className="min-w-0">
           <h2 className="truncate text-[17px] sm:text-[19px]" style={{ fontFamily: T.play, fontWeight: 700, color: T.navy }}>Taxatieaanvragen</h2>
-          <p className="hidden sm:block" style={micro(T.ink(0.62))}>Websiteaanvraag → calculator → goedgekeurde e-mail</p>
+          <p className="hidden sm:block" style={micro(T.ink(0.62))}>Van aanvraag naar bod</p>
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span style={klein()}>{(aanvragen ?? []).length} totaal</span>
@@ -261,6 +266,7 @@ export default function TaxatieAanvragenContent({
       </nav>
 
       <div className="px-4 md:px-6 xl:px-8 py-4 md:py-6" style={{ maxWidth: 1800, margin: "0 auto" }}>
+        <TaxatieAgent />
         {fout && <div className="mb-4"><Foutmelding>{fout}</Foutmelding></div>}
         {aanvragen === null ? (
           <div className="flex justify-center py-20"><Spinner size={24} /></div>
@@ -323,12 +329,17 @@ export default function TaxatieAanvragenContent({
                   <Panel title="Status">
                     <div className="flex items-center gap-2"><span className="rounded-full" style={{ width: 9, height: 9, backgroundColor: FASE[fase].kleur }} /><strong style={body(13, FASE[fase].kleur)}>{FASE[fase].label}</strong></div>
                     <div className="mt-4 flex flex-col gap-2.5">
-                      {[{ label: "Aanvraag ontvangen", klaar: true }, { label: "Taxatie gekoppeld", klaar: !!actief.taxatie_resultaat }, { label: "E-mail gecontroleerd", klaar: !!actief.antwoord }, { label: "Naar klant verstuurd", klaar: !!actief.antwoord_verstuurd_op }].map((stap) => (
+                      {[{ label: "Aanvraag ontvangen", klaar: true }, { label: "Taxatie gekoppeld", klaar: !!actief.taxatie_resultaat }, { label: "E-mail klaar", klaar: !!actief.antwoord }, { label: "Naar klant verstuurd", klaar: !!actief.antwoord_verstuurd_op }].map((stap) => (
                         <div key={stap.label} className="flex items-center gap-2"><span className="flex items-center justify-center rounded-full" style={{ width: 17, height: 17, backgroundColor: stap.klaar ? T.groen : "rgba(0,19,55,.08)" }}>{stap.klaar && <Check size={10} color="#fff" strokeWidth={3} />}</span><span style={klein(stap.klaar ? T.navy : T.ink(0.38))}>{stap.label}</span></div>
                       ))}
                     </div>
                   </Panel>
                 </div>
+
+                {actief.auto_taxatie === "jimi" && !actief.antwoord_verstuurd_op && cijfers.redenen.length > 0 && (
+                  <Waarschuwing><strong>De agent heeft niets verstuurd. Kijk er eerst zelf naar.</strong><ul className="mt-1 list-disc pl-5">{cijfers.redenen.map((r) => <li key={r}>{r}</li>)}</ul></Waarschuwing>
+                )}
+                {cijfers.samenvatting && <Panel title="Wat de AI zag in foto's en tekst"><p style={body(13, T.navy)}>{cijfers.samenvatting}</p></Panel>}
 
                 {fase === "nieuw" ? (
                   <section className="p-5 md:p-6" style={{ backgroundColor: T.navy, borderRadius: "var(--radius-card)", boxShadow: "0 10px 30px rgba(0,19,55,.14)" }}>
@@ -340,7 +351,7 @@ export default function TaxatieAanvragenContent({
                   </section>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    {[{ label: "Ons inkoopbod", waarde: cijfers.bod, Icon: BadgeEuro }, { label: "Taxatiewaarde", waarde: cijfers.verkoop, Icon: Car }, { label: "Marktgemiddelde", waarde: cijfers.marktGemiddelde, Icon: Gauge }, { label: "Vergelijkbare auto's", waarde: cijfers.aantal, Icon: CalendarDays, aantal: true }].map(({ label, waarde, Icon, aantal }) => (
+                    {[{ label: "Ons inkoopbod", waarde: cijfers.bod, Icon: BadgeEuro }, { label: "Betaal maximaal", waarde: cijfers.maximaal, Icon: Gauge }, { label: "Verwachte verkoop", waarde: cijfers.verkoop, Icon: Car }, { label: "Vergelijkbare auto's", waarde: cijfers.aantal, Icon: CalendarDays, aantal: true }].map(({ label, waarde, Icon, aantal }) => (
                       <div key={label} className="p-4" style={{ backgroundColor: label === "Ons inkoopbod" ? T.navy : T.paper, border: `1px solid ${label === "Ons inkoopbod" ? T.navy : T.line}`, borderRadius: "var(--radius-card)" }}><Icon size={14} color={label === "Ons inkoopbod" ? "rgba(255,255,255,.55)" : T.ink(0.35)} /><p className="mt-3" style={{ ...micro(label === "Ons inkoopbod" ? "rgba(255,255,255,.5)" : T.ink(0.4)), fontSize: 8.5 }}>{label}</p><p className="mt-1" style={num(23, label === "Ons inkoopbod" ? "#fff" : T.navy)}>{aantal ? waarde : euro(waarde)}</p></div>
                     ))}
                   </div>

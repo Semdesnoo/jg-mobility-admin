@@ -78,6 +78,8 @@ export type Aanvraag = {
   gegevens: { regels: [string, string][]; dag: string; tijd: string } | null;
   /** Adressen van de foto's die de klant meestuurde. */
   fotos: string[];
+  /** Stand van de taxatie-agent: leeg, bezig, verstuurd of jimi (wacht op akkoord). */
+  auto_taxatie: string;
 };
 
 /** Kanalen waarlangs een aanvraag binnenkomt. Volgorde = hoe vaak het voorkomt. */
@@ -101,7 +103,7 @@ let gereed = false;
  * Kolommen bijzetten op de bestaande tabel. Elke ALTER is los en faalt stil: een tabel
  * die de kolom al heeft mag geen reden zijn dat de rest niet wordt aangemaakt.
  */
-async function init(): Promise<void> {
+export async function init(): Promise<void> {
   if (gereed) return;
   const kolommen = [
     "gmail_message_id TEXT",
@@ -124,6 +126,10 @@ async function init(): Promise<void> {
     "soort TEXT DEFAULT ''",
     "gegevens JSONB",
     "fotos JSONB DEFAULT '[]'",
+    // De taxatie-agent (lib/taxatie-agent.ts): '' | bezig | verstuurd | jimi.
+    "auto_taxatie TEXT NOT NULL DEFAULT ''",
+    "auto_taxatie_op TIMESTAMPTZ",
+    "auto_taxatie_pogingen INTEGER NOT NULL DEFAULT 0",
   ];
   for (const k of kolommen) {
     // Een ontbrekende kolom maakt de hele workflow onbruikbaar. Laat die fout daarom
@@ -143,7 +149,7 @@ async function init(): Promise<void> {
   gereed = true;
 }
 
-function rij(r: Record<string, unknown>): Aanvraag {
+export function rij(r: Record<string, unknown>): Aanvraag {
   return {
     id: String(r.id),
     naam: (r.naam as string) ?? "",
@@ -188,6 +194,7 @@ function rij(r: Record<string, unknown>): Aanvraag {
     soort: (r.soort as string) ?? "",
     gegevens: (r.gegevens as Aanvraag["gegevens"]) ?? null,
     fotos: Array.isArray(r.fotos) ? (r.fotos as string[]) : [],
+    auto_taxatie: (r.auto_taxatie as string) ?? "",
   };
 }
 
@@ -324,7 +331,9 @@ export async function bewaarTaxatieResultaat(id: string, resultaat: unknown): Pr
         taxatie_berekend_op = NOW(),
         ons_bod = ${Number.isFinite(onsBod) ? String(Math.round(onsBod)) : ""},
         antwoord = '',
-        antwoord_verstuurd_op = NULL
+        antwoord_verstuurd_op = NULL,
+        -- Jimi taxeert zelf: de agent blijft er vanaf.
+        auto_taxatie = 'jimi'
     WHERE id = ${id}
       AND antwoord_verstuurd_op IS NULL
     RETURNING *

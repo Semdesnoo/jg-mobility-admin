@@ -29,11 +29,18 @@ test("mailopmaak ontsnapt klanttekst en behoudt alinea's", () => {
     naam: "Piet <script>",
     kenteken: "AB-12-CD",
     voertuig: "Audi S3",
-    bericht: "Beste Piet,\n\nWij kunnen uw auto inkopen voor € 12.500.",
+    bericht: "Beste Piet <script>,\n\nWij kunnen uw auto inkopen voor € 12.500.",
   });
 
   assert.match(html, /Piet &lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /€ 12\.500/);
   assert.match(html, /AB-12-CD/);
+});
+
+test("het grote bedrag staat er alleen als de tekst hetzelfde bedrag noemt", () => {
+  const groot = (bod: number, bericht: string) => bouwTaxatieMail({ naam: "", kenteken: "", voertuig: "Golf", bericht, bod }).includes("Ons inkoopbod voor je");
+  assert.equal(groot(9250, "Ons bod is € 9.250."), true);
+  assert.equal(groot(9250, "Ons bod is € 9.500."), false);
+  assert.equal(groot(9, "Ons bod is € 9.500."), false);
 });
