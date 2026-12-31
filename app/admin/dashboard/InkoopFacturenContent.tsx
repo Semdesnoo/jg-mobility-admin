@@ -6,6 +6,7 @@ import { Plus, Upload, Sparkles, Trash2, AlertTriangle, Check, Search, Mail, Fil
 import InkoopFacturenOverzicht from "./InkoopFacturenOverzicht";
 import Dropdown from "./Dropdown";
 import { useDialoog } from "./Dialoog";
+import { inKwartaalVan, kwartaalVan, lokaleDatum } from "@/lib/factuur-periode";
 
 type InkoopFactuur = {
   id: string; leverancier: string; factuurnummer: string;
@@ -265,7 +266,7 @@ export default function InkoopFacturenContent({ onGewijzigd }: { onGewijzigd?: (
    * het alsnog. Zo zie je het resultaat direct in plaats van na een laadmoment.
    */
   const zetStatus = async (f: InkoopFactuur, status: "open" | "betaald") => {
-    const vandaag = new Date().toISOString().slice(0, 10);
+    const vandaag = lokaleDatum(new Date());
 
     setData((vorig) => {
       if (!vorig) return vorig;
@@ -410,6 +411,9 @@ export default function InkoopFacturenContent({ onGewijzigd }: { onGewijzigd?: (
   );
   const openstaand = gevonden.filter((f) => f.status === "open");
   const betaald = gevonden.filter((f) => f.status === "betaald");
+  // Wat je afvinkt blijft onderaan staan tot het kwartaal om is. Daarna staat het alleen nog bij Betaald.
+  const nu = new Date();
+  const ditKwartaal = betaald.filter((f) => inKwartaalVan(f.betaald_op, nu));
   const gevondenMails = mails
     .filter((m) => past(m.onderwerp, m.afzender, m.uitslag))
     .sort((a, b) => Number(b.controleren) - Number(a.controleren));
@@ -419,6 +423,7 @@ export default function InkoopFacturenContent({ onGewijzigd }: { onGewijzigd?: (
     ["Te laat", openstaand.filter((f) => f.dagenOver !== null && f.dagenOver > 0)],
     ["Komende 7 dagen", openstaand.filter((f) => f.dagenOver !== null && f.dagenOver <= 0 && f.dagenOver >= -7)],
     ["Later of zonder vervaldatum", openstaand.filter((f) => f.dagenOver === null || f.dagenOver < -7)],
+    [`Betaald in kwartaal ${kwartaalVan(nu)}`, ditKwartaal],
   ];
 
   const leeg = (tekst: string) => (
@@ -868,17 +873,18 @@ export default function InkoopFacturenContent({ onGewijzigd }: { onGewijzigd?: (
             gevondenMails.length === 0 ? leeg("Nog geen mails gescand. Klik op Scan e-mail.") : gevondenMails.map(mailRij)
           ) : weergave === "betaald" ? (
             betaald.length === 0 ? leeg("Nog niets afgevinkt.") : betaald.map(factuurRij)
-          ) : openstaand.length === 0 ? (
-            leeg("Alles is betaald.")
           ) : (
-            groepen.map(([titel, lijst]) => lijst.length > 0 && (
+            <>
+            {openstaand.length === 0 && (!term || ditKwartaal.length === 0) && leeg("Alles is betaald.")}
+            {groepen.map(([titel, lijst]) => lijst.length > 0 && (
               <section key={titel} className="mb-3">
                 <h3 className="flex justify-between px-2 py-2 text-sm font-semibold" style={{ color: "#001337" }}>
                   {titel} <span style={{ color: "rgba(0,19,55,0.62)" }}>{euro(lijst.reduce((s, f) => s + f.bedrag_incl, 0))}</span>
                 </h3>
                 {lijst.map(factuurRij)}
               </section>
-            ))
+            ))}
+            </>
           )}
         </div>
       </div>

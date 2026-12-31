@@ -268,7 +268,7 @@ export async function updateInkoopFactuur(id: string, data: Partial<InkoopFactuu
   // in een boekhouding, en "open" met een betaaldatum is tegenstrijdig.
   const betaaldOp =
     data.status === "betaald"
-      ? (data.betaald_op ?? new Date().toISOString().slice(0, 10))
+      ? (data.betaald_op ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }))
       : data.status === "open"
         ? null
         : (data.betaald_op ?? null);

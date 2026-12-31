@@ -32,6 +32,12 @@ export function kwartaalVan(d: Date): number {
   return Math.floor(d.getMonth() / 3) + 1;
 }
 
+/** Valt deze datum in hetzelfde kwartaal (en jaar) als `nu`? Zonder leesbare datum: nee. */
+export function inKwartaalVan(datum: string | null | undefined, nu: Date): boolean {
+  const d = parseDatum(datum);
+  return !!d && d.getFullYear() === nu.getFullYear() && kwartaalVan(d) === kwartaalVan(nu);
+}
+
 /** "2026-07" — sleutel om op maand te groeperen. */
 export function maandSleutel(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
