@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MailCheck } from "lucide-react";
-import { T, body, klein, Foutmelding } from "./inkoop/ui";
+import { T, klein } from "./inkoop/ui";
 import type { AutoAntwoordStand } from "@/lib/mailbox-aanvragen";
 
 export function Schakelaar({ label, aan, uit, onWissel }: { label: string; aan: boolean; uit: boolean; onWissel: () => void }) {
@@ -53,29 +52,19 @@ export default function AutoAntwoord({ onNieuw }: { onNieuw: () => void }) {
     }
   };
 
-  const probleem = fout || (stand?.aan && stand.laatste?.fout) || "";
+  const probleem =
+    fout ||
+    (stand?.aan && stand.laatste?.fout) ||
+    (stand?.mislukt ? `${stand.mislukt === 1 ? "1 bevestiging is" : `${stand.mislukt} bevestigingen zijn`} mogelijk niet verstuurd. Kijk in de notitie bij de aanvraag en antwoord zelf.` : "");
   return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div className="flex items-center gap-3 px-4 py-3" style={{ backgroundColor: T.paper, border: `1px solid ${T.line}`, borderRadius: "var(--radius-card)" }}>
-        <MailCheck size={18} color={T.navy} className="flex-shrink-0" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p style={{ ...body(13.5, T.navy), fontWeight: 600 }}>Ontvangst automatisch bevestigen</p>
-          <p style={klein()}>
-            {!stand
-              ? fout ? "Stand onbekend" : "Nieuwe mail ophalen…"
-              : stand.aan
-                ? `Voor inruil, consignatie en taxatie. Nooit met een bedrag. ${stand.verstuurd} verstuurd in 7 dagen.`
-                : "Staat uit. Klantmails krijgen geen automatisch antwoord."}
-          </p>
-        </div>
-        <Schakelaar label="Ontvangst automatisch bevestigen" aan={!!stand?.aan} uit={!stand || bezig} onWissel={wissel} />
+    <div className="flex items-center gap-2 sm:text-right" style={{ maxWidth: 380 }}>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold" style={{ color: T.navy }}>Ontvangst automatisch bevestigen</p>
+        <p role={probleem ? "alert" : undefined} style={klein(probleem ? T.rood : undefined)}>
+          {probleem || (!stand ? "Nieuwe mail ophalen…" : stand.aan ? `Zonder bedrag, ${stand.verstuurd} verstuurd in 7 dagen` : "Staat uit, klantmails krijgen geen antwoord")}
+        </p>
       </div>
-      {probleem && <Foutmelding>{probleem}</Foutmelding>}
-      {!!stand?.mislukt && (
-        <Foutmelding>
-          {stand.mislukt === 1 ? "1 bevestiging is" : `${stand.mislukt} bevestigingen zijn`} mogelijk niet verstuurd. Kijk in de notitie bij de aanvraag en antwoord zelf.
-        </Foutmelding>
-      )}
+      <Schakelaar label="Ontvangst automatisch bevestigen" aan={!!stand?.aan} uit={!stand || bezig} onWissel={wissel} />
     </div>
   );
 }

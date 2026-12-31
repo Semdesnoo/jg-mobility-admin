@@ -597,6 +597,7 @@ export default function DashboardHub({ begin }: { begin: Tab }) {
         {tab === "aanvragen" && (
           <AanvragenContent
             onNaarTaxatie={(kenteken) => gaNaarTab("inkoop", { kenteken })}
+            onOpenTaxatie={(aanvraagId) => gaNaarTab("taxatieaanvragen", { aanvraagId })}
             onNaarInruil={(kenteken, autoId) =>
               gaNaarTab("inruil", { kenteken, autoId: autoId ?? undefined })
             }

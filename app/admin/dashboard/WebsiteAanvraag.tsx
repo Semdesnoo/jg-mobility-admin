@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import {
-  ArrowLeftRight, CalendarCheck, CalendarDays, Calculator, Check, ChevronLeft, ChevronRight, CircleHelp, Download,
+  ArrowLeftRight, CalendarCheck, CalendarDays, Calculator, Check, ChevronLeft, ChevronRight, CircleHelp, Download, ExternalLink,
   Handshake, Mail, MessageCircle, Phone, Search, X,
 } from "lucide-react";
 import { T, klein, body, Panel } from "./inkoop/ui";
 import { Autofoto, Gegevens, euro } from "./Administratie";
+import { bedragTekst, soortVan } from "@/lib/aanvragen-filter";
 
-/** Een aanvraag die iemand zelf op de website invulde: wie, wat, alle antwoorden en de foto's. */
+/** Eén aanvraag om te lezen: wie, wat, alle antwoorden en de foto's. */
 
 export const SOORT: Record<string, { label: string; Icon: typeof Mail; kleur: string }> = {
   afspraak: { label: "Afspraak", Icon: CalendarDays, kleur: "#7c3aed" },
@@ -22,17 +23,12 @@ export const SOORT: Record<string, { label: string; Icon: typeof Mail; kleur: st
 
 type Bron = {
   naam: string; telefoon: string; email: string; onderwerp: string; aangemaakt: string; status: string;
-  kenteken: string; auto_naam: string; inruil: string; bod: string; bericht: string; interesse: string; notitie: string;
+  kenteken: string; auto_naam: string; inruil: string; bod: string; bericht: string; interesse: string;
+  advertentie_titel: string; advertentie_url: string;
   soort: string; gegevens: { regels: [string, string][]; dag: string; tijd: string } | null; fotos: string[];
 };
 
-/** Aanvragen van voor de vernieuwing hebben geen soort. Dan zegt het onderwerp genoeg. */
-export function soortVan(a: { soort: string; onderwerp: string }): string {
-  if (a.soort) return a.soort;
-  return /taxatieaanvraag/i.test(a.onderwerp) ? "taxatie" : /inruilaanvraag/i.test(a.onderwerp) ? "inruil" : "";
-}
-
-const cijfers = (tel: string) => tel.replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "31");
+export const cijfers = (tel: string) => tel.replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "31");
 const dagTekst = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
 
 export function FotoRaster({ fotos, naam }: { fotos: string[]; naam: string }) {
@@ -75,25 +71,26 @@ export function FotoRaster({ fotos, naam }: { fotos: string[]; naam: string }) {
   );
 }
 
-export default function WebsiteAanvraag({ a, auto, patch, onFout, children }: {
+export default function WebsiteAanvraag({ a, auto, patch, onFout, kanaal }: {
   a: Bron;
   /** De auto uit onze voorraad waar het over gaat. */
   auto?: { merk?: string; model?: string; kenteken?: string; prijs?: number; verkocht?: boolean; fotos?: string[] };
   patch: (velden: Record<string, unknown>) => Promise<boolean>;
   onFout: (s: string) => void;
-  /** De statusknoppen. */
-  children: ReactNode;
+  /** Waar hij binnenkwam, zoals de gebruiker het kent. */
+  kanaal: string;
 }) {
   const [bezig, setBezig] = useState(false);
   // Lukt de afspraak wel maar de status niet, dan mag een tweede klik hem niet dubbel in de agenda zetten.
   const staatErin = useRef(false);
-  const s = SOORT[soortVan(a)] ?? { label: "Website", Icon: Mail, kleur: T.navy };
+  const s = SOORT[soortVan(a)] ?? { label: "Aanvraag", Icon: Mail, kleur: T.navy };
   const wie = a.naam || a.email || a.telefoon || "Naamloos";
   const regels: [string, string][] = a.gegevens?.regels ?? [
-    ["Kenteken", a.kenteken], ["Auto", a.inruil], ["Bedrag in gedachten", a.bod], ["Interesse in", a.auto_naam || a.interesse], ["Bericht", a.bericht],
+    ["Onderwerp", a.onderwerp], ["Kenteken", a.kenteken], ["Auto van de klant", a.inruil], ["Bedrag van de klant", bedragTekst(a.bod)],
+    ["Interesse in", auto ? "" : a.auto_naam], ["Gaat over", a.interesse], ["Bericht", a.bericht],
   ];
   const lang = ["Vraag", "Bijzonderheden", "Extra wensen", "Bericht"];
-  const kort = regels.filter(([l]) => !lang.includes(l) && !["Naam", "Telefoon", "E-mail"].includes(l));
+  const kort = regels.filter(([l, w]) => w && !lang.includes(l) && !["Naam", "Telefoon", "E-mail"].includes(l));
   const teksten = regels.filter(([l, w]) => lang.includes(l) && w);
   const { dag = "", tijd = "" } = a.gegevens ?? {};
   const moment = dag ? `${dagTekst(dag)} om ${tijd}` : "";
@@ -125,14 +122,14 @@ export default function WebsiteAanvraag({ a, auto, patch, onFout, children }: {
   const rand = { ...vol, backgroundColor: "transparent", color: "#ffffff", border: "1px solid rgba(255,255,255,0.4)" };
   return (
     <div className="flex flex-col gap-3">
-      <section className="p-5 md:p-6" style={{ backgroundColor: T.navy, borderRadius: "var(--radius-card, 14px)" }}>
+      <section className="p-5" style={{ backgroundColor: T.navy, borderRadius: "var(--radius-card, 14px)" }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-white"><s.Icon size={16} /> {s.label} via de website</span>
+          <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-white"><s.Icon size={16} /> {s.label} via {kanaal}</span>
           <span className="text-[13px]" style={{ color: "rgba(255,255,255,0.72)" }}>{new Date(a.aangemaakt).toLocaleString("nl-NL", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</span>
         </div>
-        <h2 className="mt-4 text-2xl md:text-[30px] font-semibold tracking-tight text-white" style={{ lineHeight: 1.15, overflowWrap: "anywhere" }}>{wie}</h2>
+        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white" style={{ lineHeight: 1.15, overflowWrap: "anywhere" }}>{wie}</h2>
         <p className="mt-1.5 text-sm" style={{ color: "rgba(255,255,255,0.8)", overflowWrap: "anywhere" }}>{[a.telefoon, a.email].filter((x) => x && x !== wie).join("  ·  ")}</p>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-4">
           {a.telefoon && <a href={`tel:+${cijfers(a.telefoon)}`} className={actie} style={vol}><Phone size={16} /> Bellen</a>}
           {a.telefoon && <a href={`https://wa.me/${cijfers(a.telefoon)}`} target="_blank" rel="noopener noreferrer" className={actie} style={rand}><MessageCircle size={16} /> WhatsApp</a>}
           {a.email && <a href={`mailto:${a.email}`} className={actie} style={rand}><Mail size={16} /> E-mailen</a>}
@@ -167,8 +164,12 @@ export default function WebsiteAanvraag({ a, auto, patch, onFout, children }: {
         </Panel>
       )}
 
-      <Panel title="Wat de klant invulde">
-        <Gegevens rijen={kort} />
+      <Panel title={a.gegevens ? "Wat de klant invulde" : "De aanvraag"}>
+        {kort.length > 0 && <Gegevens rijen={kort} />}
+        {/^https?:\/\//i.test(a.advertentie_url) && (
+          <a href={a.advertentie_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold underline" style={{ color: T.blauw }}><ExternalLink size={14} /> {a.advertentie_titel || "Bekijk de advertentie"}</a>
+        )}
+        {!kort.length && !teksten.length && !a.advertentie_url && <p style={body(13)}>Er staan alleen contactgegevens bij. Vul aan met Bewerken.</p>}
         {teksten.map(([l, w]) => (
           <div key={l} className="mt-4 p-4" style={{ backgroundColor: "#f5f8fd", borderRadius: "var(--radius-control, 10px)" }}>
             <p style={klein()}>{l}</p>
@@ -178,11 +179,6 @@ export default function WebsiteAanvraag({ a, auto, patch, onFout, children }: {
       </Panel>
 
       {a.fotos.length > 0 && <Panel title="Foto's" meta={String(a.fotos.length)}><FotoRaster fotos={a.fotos} naam={wie} /></Panel>}
-
-      <Panel title="Opvolging">
-        {children}
-        <textarea key={a.notitie} aria-label="Notitie" defaultValue={a.notitie} rows={2} placeholder="Notitie voor jezelf, bijvoorbeeld: belt maandag terug" onBlur={(e) => { if (e.target.value !== a.notitie) patch({ notitie: e.target.value }); }} className="mt-3 w-full px-3 py-2.5 text-sm" style={{ border: `1px solid ${T.line2}`, color: T.navy, resize: "vertical" }} />
-      </Panel>
     </div>
   );
 }

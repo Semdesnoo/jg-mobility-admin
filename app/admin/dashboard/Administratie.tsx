@@ -49,12 +49,13 @@ export function Kop({ titel, sub, children }: { titel: string; sub: string; chil
   );
 }
 
-export function KopKnop({ children, onClick, licht = false }: { children: ReactNode; onClick: () => void; licht?: boolean }) {
+export function KopKnop({ children, onClick, licht = false, uit = false }: { children: ReactNode; onClick: () => void; licht?: boolean; uit?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold transition-opacity hover:opacity-85"
+      disabled={uit}
+      className="inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold transition-opacity hover:opacity-85 disabled:opacity-50"
       style={{ minHeight: 42, backgroundColor: licht ? T.paper : T.navy, color: licht ? T.navy : "#ffffff", border: `1px solid ${licht ? T.line2 : T.navy}` }}
     >
       {children}
